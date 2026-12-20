@@ -24,20 +24,26 @@ export default async function HomePage() {
       {/* SECTION 2: THREE-SLIDE FEATURED PRODUCT / PROMOTIONAL CAROUSEL */}
       <FeaturedCarousel slides={data.carouselSlides} settings={data.settings} />
 
-      {/* SECTION 3: THE TGD INTERACTIVE DIGITAL WARDROBE */}
-      <InteractiveWardrobe products={data.wardrobeProducts} settings={data.settings} />
+      {/* Subsequent sections scroll up and override on top of the sticky hero */}
+      <div
+        id="tgd-post-hero"
+        className="relative z-10 bg-[var(--theme-bg)] shadow-[0_-24px_60px_rgba(7,17,31,0.22)]"
+      >
+        {/* SECTION 3: THE TGD INTERACTIVE DIGITAL WARDROBE */}
+        <InteractiveWardrobe products={data.wardrobeProducts} settings={data.settings} />
 
-      {/* SECTION 4: NEW ARRIVALS AND BESTSELLERS */}
-      <LatestDropsSection
-        newArrivals={data.newArrivals}
-        bestsellers={data.bestsellers}
-      />
+        {/* SECTION 4: NEW ARRIVALS AND BESTSELLERS */}
+        <LatestDropsSection
+          newArrivals={data.newArrivals}
+          bestsellers={data.bestsellers}
+        />
 
-      {/* SECTION 5: SHOP BY CATEGORY */}
-      <ShopByCategorySection categories={data.categories} />
+        {/* SECTION 5: SHOP BY CATEGORY */}
+        <ShopByCategorySection categories={data.categories} />
 
-      {/* SECTION 6: ONE PREMIUM TGD CAMPAIGN SECTION */}
-      <CampaignWorldSection settings={data.settings} />
+        {/* SECTION 6: ONE PREMIUM TGD CAMPAIGN SECTION */}
+        <CampaignWorldSection settings={data.settings} />
+      </div>
     </>
   );
 }

@@ -63,7 +63,7 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
   };
 
   return (
-    <article className="group flex flex-col rounded-[16px] bg-[var(--theme-bg)] border border-[var(--theme-border)] hover:border-[var(--theme-primary)] transition-colors duration-200 overflow-hidden">
+    <article className="group flex flex-col rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] hover:border-[var(--theme-primary)] transition-colors duration-200 overflow-hidden">
       <div className="relative aspect-[4/5] bg-[var(--theme-surface)] overflow-hidden">
         <Link href={`/product/${product.slug}`} className="block w-full h-full">
           <Image
@@ -78,14 +78,14 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
         {/* Single Clean Status Label */}
         {(product.isNewArrival || product.isBestseller) && (
           <div className="absolute top-3 left-3 pointer-events-none">
-            <span className="inline-block rounded-[8px] bg-[#07111F]/88 text-white text-[11px] font-semibold px-2.5 py-1">
+            <span className="inline-block rounded-none bg-[#07111F]/88 text-white text-[11px] font-semibold px-2.5 py-1">
               {product.isNewArrival ? "New Drop" : "Bestseller"}
             </span>
           </div>
         )}
 
         {/* Clean Quick Add Bar on Desktop Hover / Focus */}
-        <div className="hidden sm:block absolute inset-x-2.5 bottom-2.5 rounded-[12px] bg-white/96 border border-[#E4EAF2] p-2 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-within:translate-y-0 focus-within:opacity-100 transition-all duration-200 shadow-lg">
+        <div className="hidden sm:block absolute inset-x-2.5 bottom-2.5 rounded-none bg-white/96 border border-[#E4EAF2] p-2 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-within:translate-y-0 focus-within:opacity-100 transition-all duration-200 shadow-lg">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1">
               {primaryColorVariants.slice(0, 5).map((variant) => {
@@ -100,7 +100,7 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
                       e.preventDefault();
                       setSelectedVariantId(variant.id);
                     }}
-                    className={`min-w-[28px] h-7 px-1.5 rounded-[7px] text-[11px] font-semibold border transition-colors ${
+                    className={`min-w-[28px] h-7 px-1.5 rounded-none text-[11px] font-semibold border transition-colors ${
                       disabled
                         ? "border-[#E4EAF2] text-[#7D8795] line-through opacity-50 cursor-not-allowed"
                         : active
@@ -116,7 +116,7 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
             <button
               type="button"
               onClick={handleQuickAdd}
-              className="rounded-[8px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-2.5 h-7 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors flex-shrink-0"
+              className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-2.5 h-7 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors flex-shrink-0"
             >
               <ShoppingBag className="w-3 h-3" />
               Add

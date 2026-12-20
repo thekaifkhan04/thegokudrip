@@ -152,7 +152,7 @@ export default function CartPage() {
     <div className="bg-[var(--theme-bg)] min-h-[65vh]">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12">
         {cart.length === 0 ? (
-          <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
+          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
             <ShoppingBag className="w-10 h-10 text-[var(--theme-muted)] mx-auto" />
             <h2 className="font-bold text-2xl">Your cart is empty</h2>
             <p className="text-sm text-[var(--theme-muted)]">
@@ -165,12 +165,12 @@ export default function CartPage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Cart Items */}
-            <div className="lg:col-span-8 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-bg)] divide-y divide-[var(--theme-border)] px-5 sm:px-6">
+            <div className="lg:col-span-8 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] divide-y divide-[var(--theme-border)] px-5 sm:px-6">
               {cart.map((item) => (
                 <div key={item.variantId} className="py-5 flex gap-4 sm:gap-6 items-center">
                   <Link
                     href={`/product/${item.slug}`}
-                    className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-[12px] bg-[var(--theme-surface)] border border-[var(--theme-border)] flex-shrink-0 overflow-hidden"
+                    className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] flex-shrink-0 overflow-hidden"
                   >
                     {item.image && (
                       <Image
@@ -198,7 +198,7 @@ export default function CartPage() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-end sm:items-center gap-3 sm:gap-4">
-                    <div className="inline-flex items-center rounded-[10px] border border-[var(--theme-border)]">
+                    <div className="inline-flex items-center rounded-none border border-[var(--theme-border)]">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
@@ -226,7 +226,7 @@ export default function CartPage() {
                       type="button"
                       onClick={() => removeFromCart(item.variantId)}
                       aria-label={`Remove ${item.name}`}
-                      className="text-[var(--theme-muted)] hover:text-red-600 p-1.5 rounded-[8px]"
+                      className="text-[var(--theme-muted)] hover:text-red-600 p-1.5 rounded-none"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -237,7 +237,7 @@ export default function CartPage() {
 
             {/* Order Summary */}
             <div className="lg:col-span-4">
-              <div className="rounded-[18px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 space-y-5">
+              <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 space-y-5">
                 <h2 className="font-bold text-lg">Order Summary</h2>
 
                 <form onSubmit={handleApplyCoupon} className="flex gap-2">

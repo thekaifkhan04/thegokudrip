@@ -183,7 +183,7 @@ export function Footer({
     "text-xs font-semibold uppercase tracking-[0.16em] text-[#A9D3FF] mb-4";
   const navLinkClass = "text-sm text-white/75 hover:text-white transition-colors";
   const connectPillClass =
-    "group inline-flex items-center gap-2 rounded-[10px] bg-[#0B1F3A] border border-white/15 hover:border-[#318BFF] hover:bg-[#1677FF]/15 px-3 py-2 text-xs font-medium text-white/85 hover:text-white transition-colors";
+    "group inline-flex items-center gap-2 rounded-none bg-[#0B1F3A] border border-white/15 hover:border-[#318BFF] hover:bg-[#1677FF]/15 px-3 py-2 text-xs font-medium text-white/85 hover:text-white transition-colors";
 
   return (
     <footer className="bg-[#07111F] text-white border-t border-white/10">
@@ -192,7 +192,7 @@ export function Footer({
           {/* Brand + Newsletter + Connect Column */}
           <div className="lg:col-span-4 space-y-5">
             <Link href="/" className="inline-flex items-center gap-3 group">
-              <div className="relative w-10 h-10 rounded-[10px] bg-white p-1 flex-shrink-0 overflow-hidden">
+              <div className="relative w-10 h-10 rounded-none bg-white p-1 flex-shrink-0 overflow-hidden">
                 <Image
                   src={settings.logoUrl || "/brand/tgd-hair-logo.png"}
                   alt={settings.brandName}
@@ -223,12 +223,12 @@ export function Footer({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Email address"
                   aria-label="Email address for newsletter"
-                  className="flex-1 rounded-[10px] bg-[#0B1F3A] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-[#318BFF]"
+                  className="flex-1 rounded-none bg-[#0B1F3A] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-[#318BFF]"
                 />
                 <button
                   type="submit"
                   disabled={status === "loading"}
-                  className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60 whitespace-nowrap"
+                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60 whitespace-nowrap"
                 >
                   {status === "loading" ? "..." : "Join"}
                 </button>

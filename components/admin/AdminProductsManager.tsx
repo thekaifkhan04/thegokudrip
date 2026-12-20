@@ -430,7 +430,7 @@ export function AdminProductsManager({
         <button
           type="button"
           onClick={openNew}
-          className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
         >
           <Plus className="w-4 h-4" /> Add Product
         </button>
@@ -439,7 +439,7 @@ export function AdminProductsManager({
       {showForm && (
         <form
           onSubmit={handleSave}
-          className="rounded-[18px] bg-white border border-[#1677FF]/35 p-6 space-y-6 shadow-xl"
+          className="rounded-none bg-white border border-[#1677FF]/35 p-6 space-y-6 shadow-xl"
         >
           <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3">
             <h3 className="font-bold text-lg">
@@ -579,7 +579,7 @@ export function AdminProductsManager({
           </div>
 
           {/* Interactive Wardrobe Settings */}
-          <div className="rounded-[14px] bg-[#F5F8FC] border border-[#E4EAF2] p-5 space-y-4">
+          <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#1677FF]">
@@ -589,7 +589,7 @@ export function AdminProductsManager({
                   Configure transparent PNG cutout, garment hanger silhouette, and display order.
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer rounded-[10px] bg-white px-3 py-2 border border-[#E4EAF2]">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer rounded-none bg-white px-3 py-2 border border-[#E4EAF2]">
                 <input
                   type="checkbox"
                   checked={isWardrobeItem}
@@ -670,7 +670,7 @@ export function AdminProductsManager({
                   e.preventDefault();
                   handleWardrobePngUpload(e.dataTransfer.files);
                 }}
-                className="md:col-span-6 rounded-[12px] border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-4 flex flex-col items-center justify-center text-center cursor-pointer bg-white transition-colors"
+                className="md:col-span-6 rounded-none border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-4 flex flex-col items-center justify-center text-center cursor-pointer bg-white transition-colors"
               >
                 <UploadCloud className="w-5 h-5 text-[#1677FF] mb-1" />
                 <span className="text-xs font-semibold">
@@ -698,7 +698,7 @@ export function AdminProductsManager({
                 />
                 {wardrobeImageUrl && (
                   <div className="flex items-center gap-3">
-                    <div className="relative w-14 h-16 rounded-[10px] bg-white border border-[#E4EAF2]">
+                    <div className="relative w-14 h-16 rounded-none bg-white border border-[#E4EAF2]">
                       <Image
                         src={wardrobeImageUrl}
                         alt="Wardrobe cutout preview"
@@ -788,7 +788,7 @@ export function AdminProductsManager({
                 e.preventDefault();
                 handleFileUpload(e.dataTransfer.files);
               }}
-              className="rounded-[12px] border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F5F8FC] transition-colors"
+              className="rounded-none border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F5F8FC] transition-colors"
             >
               <UploadCloud className="w-6 h-6 text-[#1677FF] mb-1.5" />
               <span className="text-xs font-semibold">
@@ -810,7 +810,7 @@ export function AdminProductsManager({
               {images.map((img, idx) => (
                 <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                   {img.url.trim() && (
-                    <div className="relative w-10 h-10 rounded-[8px] border border-[#E4EAF2] bg-[#F5F8FC] overflow-hidden flex-shrink-0">
+                    <div className="relative w-10 h-10 rounded-none border border-[#E4EAF2] bg-[#F5F8FC] overflow-hidden flex-shrink-0">
                       <Image
                         src={img.url}
                         alt={img.alt || name || "Preview"}
@@ -876,7 +876,7 @@ export function AdminProductsManager({
             </div>
 
             {/* Quick Add Colorway */}
-            <div className="rounded-[12px] bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-2.5 text-xs">
+            <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#07111F]">Quick Add Colorway</span>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -893,7 +893,7 @@ export function AdminProductsManager({
                         setQuickColorHex(preset.hex);
                         addColorway(preset.name, preset.hex);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E4EAF2] bg-white px-2.5 py-1 text-[11px] font-medium hover:border-[#1677FF]"
+                      className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-2.5 py-1 text-[11px] font-medium hover:border-[#1677FF]"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full border border-black/20"
@@ -918,7 +918,7 @@ export function AdminProductsManager({
                     value={quickColorHex}
                     onChange={(e) => setQuickColorHex(e.target.value)}
                     aria-label="Color swatch hex"
-                    className="h-8 w-9 rounded-[6px] border border-[#E4EAF2] bg-white p-0.5 cursor-pointer"
+                    className="h-8 w-9 rounded-none border border-[#E4EAF2] bg-white p-0.5 cursor-pointer"
                   />
                   <span className="text-[11px] font-mono text-[#7D8795]">{quickColorHex}</span>
                 </div>
@@ -939,7 +939,7 @@ export function AdminProductsManager({
                 <button
                   type="button"
                   onClick={() => addColorway()}
-                  className="sm:col-span-2 rounded-[8px] bg-[#07111F] hover:bg-[#1677FF] text-white h-8 px-3 text-[11px] font-semibold transition-colors"
+                  className="sm:col-span-2 rounded-none bg-[#07111F] hover:bg-[#1677FF] text-white h-8 px-3 text-[11px] font-semibold transition-colors"
                 >
                   + Add Color
                 </button>
@@ -981,7 +981,7 @@ export function AdminProductsManager({
                         )
                       }
                       aria-label="Variant color hex"
-                      className="h-8 w-9 rounded-[6px] border border-[#E4EAF2] bg-white p-0.5 cursor-pointer flex-shrink-0"
+                      className="h-8 w-9 rounded-none border border-[#E4EAF2] bg-white p-0.5 cursor-pointer flex-shrink-0"
                     />
                     <span className="text-[10px] font-mono text-[#7D8795] truncate">
                       {v.colorHex || "#080808"}
@@ -1043,7 +1043,7 @@ export function AdminProductsManager({
           <button
             type="submit"
             disabled={saving}
-            className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3 text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {saving ? "Saving..." : editingId ? "Update Product" : "Create Product"}
           </button>
@@ -1051,7 +1051,7 @@ export function AdminProductsManager({
       )}
 
       {/* Product Table */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] overflow-x-auto">
+      <div className="rounded-none bg-white border border-[#E4EAF2] overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F5F8FC] uppercase font-semibold border-b border-[#E4EAF2] text-[#7D8795]">
             <tr>
@@ -1071,7 +1071,7 @@ export function AdminProductsManager({
                 <tr key={p.id} className="hover:bg-[#F5F8FC]/70">
                   <td className="p-3.5">
                     <div className="flex items-center gap-3">
-                      <div className="relative w-10 h-12 rounded-[8px] bg-[#F5F8FC] border border-[#E4EAF2] flex-shrink-0">
+                      <div className="relative w-10 h-12 rounded-none bg-[#F5F8FC] border border-[#E4EAF2] flex-shrink-0">
                         <Image src={img} alt={p.name} fill sizes="40px" className="object-contain p-0.5" />
                       </div>
                       <div>
@@ -1088,14 +1088,14 @@ export function AdminProductsManager({
                     </span>
                   </td>
                   <td className="p-3.5 space-x-1">
-                    {!p.isActive && <span className="rounded-[6px] bg-neutral-200 px-1.5 py-0.5">Archived</span>}
-                    {p.isFeatured && <span className="rounded-[6px] bg-[#1677FF]/12 text-[#1677FF] px-1.5 py-0.5 font-semibold">Hero</span>}
+                    {!p.isActive && <span className="rounded-none bg-neutral-200 px-1.5 py-0.5">Archived</span>}
+                    {p.isFeatured && <span className="rounded-none bg-[#1677FF]/12 text-[#1677FF] px-1.5 py-0.5 font-semibold">Hero</span>}
                     {p.isWardrobeItem && (
-                      <span className="rounded-[6px] bg-sky-100 text-sky-800 px-1.5 py-0.5 font-semibold">
+                      <span className="rounded-none bg-sky-100 text-sky-800 px-1.5 py-0.5 font-semibold">
                         Wardrobe #{p.wardrobeOrder ?? 0}
                       </span>
                     )}
-                    {p.isBestseller && <span className="rounded-[6px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 font-semibold">Best</span>}
+                    {p.isBestseller && <span className="rounded-none bg-emerald-100 text-emerald-800 px-1.5 py-0.5 font-semibold">Best</span>}
                   </td>
                   <td className="p-3.5 text-right space-x-3">
                     <button

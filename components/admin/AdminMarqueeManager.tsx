@@ -103,20 +103,20 @@ export function AdminMarqueeManager({
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60"
+          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60"
         >
           {saving ? "Saving..." : "Save Marquee"}
         </button>
       </div>
 
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
 
       {/* Live Preview */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-5 space-y-3">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-bold uppercase tracking-wider text-[#7D8795]">
             Live Preview
@@ -134,7 +134,7 @@ export function AdminMarqueeManager({
         </div>
 
         {enabled && items.some((s) => s.trim()) ? (
-          <div className="rounded-[10px] overflow-hidden border border-[#E4EAF2]">
+          <div className="rounded-none overflow-hidden border border-[#E4EAF2]">
             <AnnouncementMarquee
               enabled={enabled}
               items={items}
@@ -145,7 +145,7 @@ export function AdminMarqueeManager({
             />
           </div>
         ) : (
-          <div className="rounded-[10px] border border-dashed border-[#E4EAF2] bg-[#F5F8FC] px-4 py-3 text-xs text-[#7D8795] text-center">
+          <div className="rounded-none border border-dashed border-[#E4EAF2] bg-[#F5F8FC] px-4 py-3 text-xs text-[#7D8795] text-center">
             {enabled
               ? "Add at least one announcement below to preview the scrolling marquee."
               : "Enable the marquee toggle above to activate the scrolling top banner on your storefront."}
@@ -154,7 +154,7 @@ export function AdminMarqueeManager({
       </div>
 
       {/* Add & Manage Announcements */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
         <div>
           <h3 className="font-bold text-base mb-1">Marquee Announcements ({items.length})</h3>
           <p className="text-[#7D8795]">
@@ -179,7 +179,7 @@ export function AdminMarqueeManager({
           <button
             type="button"
             onClick={handleAddItem}
-            className="rounded-[10px] bg-[#07111F] hover:bg-[#1677FF] text-white h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="rounded-none bg-[#07111F] hover:bg-[#1677FF] text-white h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> Add Announcement
           </button>
@@ -194,7 +194,7 @@ export function AdminMarqueeManager({
             {items.map((item, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-2.5 rounded-[12px] bg-[#F5F8FC] border border-[#E4EAF2] p-2.5"
+                className="flex items-center gap-2.5 rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-2.5"
               >
                 <span className="text-[11px] font-bold text-[#1677FF] w-6 text-center flex-shrink-0">
                   #{idx + 1}
@@ -210,7 +210,7 @@ export function AdminMarqueeManager({
                   onClick={() => moveItem(idx, idx - 1)}
                   disabled={idx === 0}
                   aria-label="Move announcement up"
-                  className="h-9 w-9 rounded-[8px] border border-[#E4EAF2] bg-white inline-flex items-center justify-center disabled:opacity-35 hover:border-[#1677FF]"
+                  className="h-9 w-9 rounded-none border border-[#E4EAF2] bg-white inline-flex items-center justify-center disabled:opacity-35 hover:border-[#1677FF]"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
@@ -219,7 +219,7 @@ export function AdminMarqueeManager({
                   onClick={() => moveItem(idx, idx + 1)}
                   disabled={idx === items.length - 1}
                   aria-label="Move announcement down"
-                  className="h-9 w-9 rounded-[8px] border border-[#E4EAF2] bg-white inline-flex items-center justify-center disabled:opacity-35 hover:border-[#1677FF]"
+                  className="h-9 w-9 rounded-none border border-[#E4EAF2] bg-white inline-flex items-center justify-center disabled:opacity-35 hover:border-[#1677FF]"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
@@ -227,7 +227,7 @@ export function AdminMarqueeManager({
                   type="button"
                   onClick={() => removeItem(idx)}
                   aria-label="Remove announcement"
-                  className="h-9 w-9 rounded-[8px] border border-[#E4EAF2] bg-white text-red-600 inline-flex items-center justify-center hover:border-red-400"
+                  className="h-9 w-9 rounded-none border border-[#E4EAF2] bg-white text-red-600 inline-flex items-center justify-center hover:border-red-400"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -264,7 +264,7 @@ export function AdminMarqueeManager({
                 type="color"
                 value={bgColor}
                 onChange={(e) => setBgColor(e.target.value)}
-                className="h-10 w-12 rounded-[8px] border border-[#E4EAF2] bg-white p-1 cursor-pointer"
+                className="h-10 w-12 rounded-none border border-[#E4EAF2] bg-white p-1 cursor-pointer"
               />
               <input
                 type="text"
@@ -285,7 +285,7 @@ export function AdminMarqueeManager({
                 type="color"
                 value={textColor}
                 onChange={(e) => setTextColor(e.target.value)}
-                className="h-10 w-12 rounded-[8px] border border-[#E4EAF2] bg-white p-1 cursor-pointer"
+                className="h-10 w-12 rounded-none border border-[#E4EAF2] bg-white p-1 cursor-pointer"
               />
               <input
                 type="text"

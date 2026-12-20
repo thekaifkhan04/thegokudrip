@@ -38,13 +38,13 @@
   --color-tgd-charcoal: var(--tgd-charcoal);
   --color-tgd-muted: var(--tgd-muted);
   --color-tgd-border: var(--tgd-border);
-  --font-display: var(--font-bebas), "Bebas Neue", system-ui, sans-serif;
+  --font-display: var(--font-syncopate), "Syncopate", system-ui, sans-serif;
   --font-body: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
 :root {
-  --font-display: var(--font-bebas), "Bebas Neue", system-ui, sans-serif;
+  --font-display: var(--font-syncopate), "Syncopate", system-ui, sans-serif;
   --font-body: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
@@ -57,12 +57,12 @@ body {
   background-color: var(--theme-bg);
   color: var(--theme-text);
   font-family: var(--font-body);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .font-display {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 700;
 }
 
 .font-body {
@@ -98,7 +98,7 @@ body {
 .tgd-btn-primary {
   background-color: var(--theme-button-bg);
   color: var(--theme-button-text);
-  border-radius: 10px;
+  border-radius: 0px;
   font-weight: 600;
   transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
@@ -112,7 +112,7 @@ body {
   background-color: var(--theme-surface);
   color: var(--theme-text);
   border: 1px solid var(--theme-border);
-  border-radius: 10px;
+  border-radius: 0px;
   font-weight: 600;
   transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
 }
@@ -125,7 +125,7 @@ body {
   background-color: var(--theme-bg);
   color: var(--theme-text);
   border: 1px solid var(--theme-border);
-  border-radius: 10px;
+  border-radius: 0px;
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 

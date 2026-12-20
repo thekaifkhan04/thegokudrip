@@ -22,7 +22,7 @@ export default async function CollectionsPage() {
           <Link
             key={col.id}
             href={`/collections/${col.slug}`}
-            className="group rounded-[18px] border border-[var(--theme-border)] hover:border-[var(--theme-primary)] transition-colors overflow-hidden bg-[#07111F] text-white"
+            className="group rounded-none border border-[var(--theme-border)] hover:border-[var(--theme-primary)] transition-colors overflow-hidden bg-[#07111F] text-white"
           >
             <div className="relative aspect-[16/9] overflow-hidden">
               <Image

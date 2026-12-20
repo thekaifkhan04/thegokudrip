@@ -100,7 +100,7 @@ export function AdminSettingsManager({
   return (
     <form onSubmit={handleSave} className="space-y-8">
       {/* Business & Razorpay Verification Identity */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-lg">
           Business Identity & Legal Details (Razorpay Readiness)
         </h3>
@@ -179,7 +179,7 @@ export function AdminSettingsManager({
       </div>
 
       {/* Shipping, Taxes, Returns & Payment Settings */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-lg">
           Shipping, Returns & Payment Configuration
         </h3>
@@ -269,7 +269,7 @@ export function AdminSettingsManager({
       </div>
 
       {/* Homepage CMS */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5">
         <h3 className="font-bold text-lg">Homepage Content & Showcase Manager</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
@@ -318,7 +318,7 @@ export function AdminSettingsManager({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
           <div>
             <p className="text-xs font-semibold mb-2">Hero Carousel Products</p>
-            <div className="max-h-44 overflow-y-auto rounded-[12px] bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-1.5 text-xs">
+            <div className="max-h-44 overflow-y-auto rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-1.5 text-xs">
               {products.map((p) => (
                 <label key={p.id} className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -335,7 +335,7 @@ export function AdminSettingsManager({
 
           <div>
             <p className="text-xs font-semibold mb-2">Digital Wardrobe Rack Products</p>
-            <div className="max-h-44 overflow-y-auto rounded-[12px] bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-1.5 text-xs">
+            <div className="max-h-44 overflow-y-auto rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-1.5 text-xs">
               {products.map((p) => (
                 <label key={p.id} className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -353,7 +353,7 @@ export function AdminSettingsManager({
       </div>
 
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
@@ -361,7 +361,7 @@ export function AdminSettingsManager({
       <button
         type="submit"
         disabled={saving}
-        className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3.5 text-xs font-semibold transition-colors disabled:opacity-60"
+        className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3.5 text-xs font-semibold transition-colors disabled:opacity-60"
       >
         {saving ? "Saving Settings..." : "Save All Store Settings"}
       </button>
@@ -429,7 +429,7 @@ export function AdminPoliciesManager({
             key={p.slug}
             type="button"
             onClick={() => selectPolicy(p)}
-            className={`w-full text-left rounded-[12px] px-4 py-3 border text-xs font-semibold transition-colors ${
+            className={`w-full text-left rounded-none px-4 py-3 border text-xs font-semibold transition-colors ${
               selectedSlug === p.slug
                 ? "bg-[#07111F] text-white border-[#07111F]"
                 : "bg-white border-[#E4EAF2] hover:border-[#1677FF]"
@@ -442,7 +442,7 @@ export function AdminPoliciesManager({
 
       <form
         onSubmit={handleSave}
-        className="lg:col-span-9 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4 text-xs"
+        className="lg:col-span-9 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4 text-xs"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -486,7 +486,7 @@ export function AdminPoliciesManager({
 
         <div className="space-y-4 border-t border-[#E4EAF2] pt-4">
           {sections.map((sec, idx) => (
-            <div key={idx} className="rounded-[14px] bg-[#F5F8FC] p-4 space-y-2 border border-[#E4EAF2]">
+            <div key={idx} className="rounded-none bg-[#F5F8FC] p-4 space-y-2 border border-[#E4EAF2]">
               <input
                 value={sec.heading}
                 onChange={(e) =>
@@ -511,14 +511,14 @@ export function AdminPoliciesManager({
         </div>
 
         {feedback && (
-          <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 font-medium text-[#07111F]">
+          <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 font-medium text-[#07111F]">
             {feedback}
           </div>
         )}
 
         <button
           type="submit"
-          className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-7 py-3 font-semibold transition-colors"
+          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-7 py-3 font-semibold transition-colors"
         >
           Save Policy Page
         </button>

@@ -256,7 +256,7 @@ export function ProductDetailClient({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-12">
           {/* LEFT: Gallery + Zoom + Lightbox */}
           <div className="lg:col-span-7 space-y-3">
-            <div className="relative aspect-square sm:aspect-[4/5] rounded-[20px] bg-[var(--theme-surface)] border border-[var(--theme-border)] overflow-hidden group flex items-center justify-center">
+            <div className="relative aspect-square sm:aspect-[4/5] rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] overflow-hidden group flex items-center justify-center">
               <Image
                 src={images[activeImgIdx]?.url ?? images[0].url}
                 alt={images[activeImgIdx]?.alt ?? product.name}
@@ -274,7 +274,7 @@ export function ProductDetailClient({
                 type="button"
                 onClick={() => setLightboxOpen(true)}
                 aria-label="Open full-screen viewer"
-                className="absolute bottom-4 right-4 rounded-[10px] bg-white/95 border border-[#E4EAF2] p-2.5 text-[#171B23] hover:bg-[#1677FF] hover:text-white hover:border-[#1677FF] transition-colors"
+                className="absolute bottom-4 right-4 rounded-none bg-white/95 border border-[#E4EAF2] p-2.5 text-[#171B23] hover:bg-[#1677FF] hover:text-white hover:border-[#1677FF] transition-colors"
               >
                 <Maximize2 className="w-4 h-4" />
               </button>
@@ -287,7 +287,7 @@ export function ProductDetailClient({
                     key={img.id}
                     type="button"
                     onClick={() => setActiveImgIdx(idx)}
-                    className={`relative w-20 h-24 rounded-[12px] bg-[var(--theme-surface)] border flex-shrink-0 overflow-hidden transition-colors ${
+                    className={`relative w-20 h-24 rounded-none bg-[var(--theme-surface)] border flex-shrink-0 overflow-hidden transition-colors ${
                       idx === activeImgIdx
                         ? "border-[var(--theme-primary)] ring-2 ring-[var(--theme-primary)]/25"
                         : "border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
@@ -323,7 +323,7 @@ export function ProductDetailClient({
                   </span>
                 )}
                 {discount > 0 && (
-                  <span className="rounded-[8px] bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-primary)] text-xs font-semibold px-2.5 py-0.5">
+                  <span className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-primary)] text-xs font-semibold px-2.5 py-0.5">
                     {discount}% Off
                   </span>
                 )}
@@ -355,7 +355,7 @@ export function ProductDetailClient({
                         setActiveImgIdx(matchIdx);
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-none border text-xs font-medium transition-colors cursor-pointer ${
                       selectedColor === colorName
                         ? "border-[var(--theme-primary)] bg-[var(--theme-surface)] font-semibold"
                         : "border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
@@ -408,7 +408,7 @@ export function ProductDetailClient({
                         setSizeError(false);
                         setQuantity(1);
                       }}
-                      className={`min-w-[48px] sm:min-w-[52px] h-10 sm:h-11 px-3 sm:px-3.5 rounded-[10px] text-xs font-semibold border transition-colors ${
+                      className={`min-w-[48px] sm:min-w-[52px] h-10 sm:h-11 px-3 sm:px-3.5 rounded-none text-xs font-semibold border transition-colors ${
                         out
                           ? "border-[var(--theme-border)] text-[var(--theme-muted)] line-through opacity-50 cursor-not-allowed"
                           : active
@@ -432,7 +432,7 @@ export function ProductDetailClient({
             {/* Quantity + Primary CTAs */}
             <div className="space-y-2.5 pt-0.5">
               <div className="flex items-stretch gap-2.5">
-                <div className="inline-flex items-center rounded-[10px] border border-[var(--theme-border)] bg-[var(--theme-bg)] h-11 sm:h-12 flex-shrink-0">
+                <div className="inline-flex items-center rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] h-11 sm:h-12 flex-shrink-0">
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -475,7 +475,7 @@ export function ProductDetailClient({
             </div>
 
             {/* Tabbed Product Information Box */}
-            <div className="rounded-[16px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-4 sm:p-5 space-y-4 overflow-hidden">
+            <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-4 sm:p-5 space-y-4 overflow-hidden">
               <div
                 role="tablist"
                 aria-label="Product details"
@@ -517,7 +517,7 @@ export function ProductDetailClient({
                   </div>
 
                   {categorySizeChart.length > 0 && (
-                    <div className="overflow-x-auto rounded-[10px] border border-[var(--theme-border)] bg-[var(--theme-bg)]">
+                    <div className="overflow-x-auto rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)]">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-[var(--theme-surface)] font-semibold border-b border-[var(--theme-border)]">
                           <tr>
@@ -650,7 +650,7 @@ export function ProductDetailClient({
                       {reviews.map((rev) => (
                         <div
                           key={rev.id}
-                          className="rounded-[12px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-1.5"
+                          className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-1.5"
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -682,7 +682,7 @@ export function ProductDetailClient({
 
                   <form
                     onSubmit={handleReviewSubmit}
-                    className="rounded-[14px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-3"
+                    className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-3"
                   >
                     <p className="text-xs font-semibold">Write a Review</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -779,13 +779,13 @@ export function ProductDetailClient({
               type="button"
               onClick={() => setLightboxOpen(false)}
               aria-label="Close image viewer"
-              className="absolute top-5 right-5 rounded-[10px] text-white p-2.5 bg-white/10 hover:bg-[#1677FF] transition-colors"
+              className="absolute top-5 right-5 rounded-none text-white p-2.5 bg-white/10 hover:bg-[#1677FF] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-2xl aspect-[4/5] rounded-[20px] overflow-hidden"
+              className="relative w-full max-w-2xl aspect-[4/5] rounded-none overflow-hidden"
             >
               <Image
                 src={images[activeImgIdx]?.url ?? images[0].url}
@@ -811,7 +811,7 @@ export function ProductDetailClient({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--theme-bg)] rounded-[18px] max-w-lg w-full p-6 border border-[var(--theme-border)] shadow-2xl space-y-4"
+              className="bg-[var(--theme-bg)] rounded-none max-w-lg w-full p-6 border border-[var(--theme-border)] shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">
@@ -820,12 +820,12 @@ export function ProductDetailClient({
                 <button
                   type="button"
                   onClick={() => setSizeGuideOpen(false)}
-                  className="p-1.5 rounded-[8px] hover:bg-[var(--theme-surface)]"
+                  className="p-1.5 rounded-none hover:bg-[var(--theme-surface)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="overflow-x-auto rounded-[12px] border border-[var(--theme-border)]">
+              <div className="overflow-x-auto rounded-none border border-[var(--theme-border)]">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[var(--theme-surface)] font-semibold border-b border-[var(--theme-border)]">
                     <tr>

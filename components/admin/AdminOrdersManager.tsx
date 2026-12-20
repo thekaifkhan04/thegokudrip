@@ -94,7 +94,7 @@ export function AdminOrdersManager({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-7 rounded-[18px] bg-white border border-[#E4EAF2] overflow-x-auto">
+      <div className="lg:col-span-7 rounded-none bg-white border border-[#E4EAF2] overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F5F8FC] uppercase font-semibold border-b border-[#E4EAF2] text-[#7D8795]">
             <tr>
@@ -131,12 +131,12 @@ export function AdminOrdersManager({
                   </td>
                   <td className="p-3.5 font-bold">{formatINR(o.totalAmount)}</td>
                   <td className="p-3.5">
-                    <span className="rounded-[6px] px-2 py-0.5 bg-[#F5F8FC] border border-[#E4EAF2] font-semibold uppercase text-[10px]">
+                    <span className="rounded-none px-2 py-0.5 bg-[#F5F8FC] border border-[#E4EAF2] font-semibold uppercase text-[10px]">
                       {o.paymentMethod} · {o.paymentStatus}
                     </span>
                   </td>
                   <td className="p-3.5">
-                    <span className="rounded-[6px] px-2 py-0.5 bg-[#07111F] text-white font-semibold uppercase text-[10px]">
+                    <span className="rounded-none px-2 py-0.5 bg-[#07111F] text-white font-semibold uppercase text-[10px]">
                       {o.fulfillmentStatus}
                     </span>
                   </td>
@@ -149,7 +149,7 @@ export function AdminOrdersManager({
 
       <div className="lg:col-span-5">
         {activeOrder ? (
-          <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5">
+          <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5">
             <div className="border-b border-[#E4EAF2] pb-3.5">
               <h3 className="font-bold text-lg">{activeOrder.orderNumber}</h3>
               <p className="text-xs text-[#7D8795]">
@@ -229,14 +229,14 @@ export function AdminOrdersManager({
                       note,
                     })
                   }
-                  className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold transition-colors"
+                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold transition-colors"
                 >
                   Save Fulfilment
                 </button>
                 <button
                   type="button"
                   onClick={runShipment}
-                  className="rounded-[10px] bg-[#07111F] hover:bg-[#0B1F3A] text-white px-3.5 py-2 font-semibold transition-colors"
+                  className="rounded-none bg-[#07111F] hover:bg-[#0B1F3A] text-white px-3.5 py-2 font-semibold transition-colors"
                 >
                   Dispatch Shipment
                 </button>
@@ -248,7 +248,7 @@ export function AdminOrdersManager({
                       note: note || "Cancelled by admin",
                     })
                   }
-                  className="rounded-[10px] border border-red-600 text-red-600 px-3 py-2 font-semibold hover:bg-red-50 transition-colors"
+                  className="rounded-none border border-red-600 text-red-600 px-3 py-2 font-semibold hover:bg-red-50 transition-colors"
                 >
                   Cancel & Restock
                 </button>
@@ -261,7 +261,7 @@ export function AdminOrdersManager({
                       refundReason: note || "Customer refund",
                     })
                   }
-                  className="rounded-[10px] border border-[#E4EAF2] px-3 py-2 font-semibold hover:border-[#1677FF] hover:bg-[#F5F8FC] transition-colors"
+                  className="rounded-none border border-[#E4EAF2] px-3 py-2 font-semibold hover:border-[#1677FF] hover:bg-[#F5F8FC] transition-colors"
                 >
                   Record Refund
                 </button>
@@ -272,7 +272,7 @@ export function AdminOrdersManager({
               <div className="border-t border-[#E4EAF2] pt-4 space-y-2 text-xs">
                 <p className="font-semibold uppercase text-[#1677FF]">Return Requests</p>
                 {activeOrder.returnRequests.map((rr) => (
-                  <div key={rr.id} className="rounded-[12px] bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-2">
+                  <div key={rr.id} className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-3 space-y-2">
                     <p>
                       <strong>{rr.status}</strong> — {rr.reason}
                     </p>
@@ -286,7 +286,7 @@ export function AdminOrdersManager({
                             returnDecision: "APPROVED",
                           })
                         }
-                        className="rounded-[8px] bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-semibold"
+                        className="rounded-none bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-semibold"
                       >
                         Approve
                       </button>
@@ -299,7 +299,7 @@ export function AdminOrdersManager({
                             returnDecision: "REJECTED",
                           })
                         }
-                        className="rounded-[8px] bg-red-600 text-white px-2.5 py-1 text-[11px] font-semibold"
+                        className="rounded-none bg-red-600 text-white px-2.5 py-1 text-[11px] font-semibold"
                       >
                         Reject
                       </button>
@@ -327,7 +327,7 @@ export function AdminOrdersManager({
             )}
           </div>
         ) : (
-          <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 text-xs text-[#7D8795]">
+          <div className="rounded-none bg-white border border-[#E4EAF2] p-6 text-xs text-[#7D8795]">
             Select an order to manage fulfilment, tracking, cancellations, or refunds.
           </div>
         )}

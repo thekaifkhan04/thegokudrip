@@ -311,15 +311,15 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           </div>
 
           <div className="flex items-center gap-2 text-xs font-medium text-[var(--theme-muted)]">
-            <span className="rounded-[8px] bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
+            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
               1. Details
             </span>
             <span>→</span>
-            <span className="rounded-[8px] bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
+            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
               2. Shipping
             </span>
             <span>→</span>
-            <span className="rounded-[8px] bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
+            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
               3. Payment
             </span>
           </div>
@@ -328,7 +328,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* LEFT */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-[18px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
+            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
               <h2 className="font-bold text-base">1. Customer Details</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
@@ -371,7 +371,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
             </div>
 
-            <div className="rounded-[18px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
+            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
               <h2 className="font-bold text-base">2. Shipping Address</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -437,12 +437,12 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
             </div>
 
-            <div className="rounded-[18px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
+            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
               <h2 className="font-bold text-base">3. Payment Method</h2>
 
               <div className="space-y-3">
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-[12px] border cursor-pointer transition-colors ${
+                  className={`flex items-start gap-3 p-4 rounded-none border cursor-pointer transition-colors ${
                     paymentMethod === "RAZORPAY"
                       ? "border-[var(--theme-primary)] bg-[var(--theme-surface)]"
                       : "border-[var(--theme-border)]"
@@ -461,7 +461,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                         Online Payment (Razorpay — UPI, Cards, NetBanking)
                       </span>
                       <span
-                        className={`rounded-[6px] text-[10px] font-semibold px-2 py-0.5 ${
+                        className={`rounded-none text-[10px] font-semibold px-2 py-0.5 ${
                           settings.razorpayEnabled
                             ? "bg-emerald-100 text-emerald-800"
                             : "bg-amber-100 text-amber-800"
@@ -482,7 +482,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
                 {settings.codEnabled && (
                   <label
-                    className={`flex items-start gap-3 p-4 rounded-[12px] border cursor-pointer transition-colors ${
+                    className={`flex items-start gap-3 p-4 rounded-none border cursor-pointer transition-colors ${
                       paymentMethod === "COD"
                         ? "border-[var(--theme-primary)] bg-[var(--theme-surface)]"
                         : "border-[var(--theme-border)]"
@@ -506,7 +506,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
 
               {!settings.razorpayEnabled && !settings.codEnabled && (
-                <div className="rounded-[12px] bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900">
+                <div className="rounded-none bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900">
                   Checkout is currently in pre-launch mode: neither Razorpay API keys nor Cash on Delivery are enabled yet.
                 </div>
               )}
@@ -515,7 +515,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
           {/* RIGHT: Sticky Order Summary */}
           <div className="lg:col-span-5">
-            <div className="rounded-[18px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-5 sticky top-24">
+            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-5 sticky top-24">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold text-base">
                   Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
@@ -526,7 +526,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               <div className="divide-y divide-[var(--theme-border)] max-h-72 overflow-y-auto pr-1">
                 {cart.map((item) => (
                   <div key={item.variantId} className="py-3 flex items-center gap-3">
-                    <div className="relative w-14 h-16 rounded-[10px] bg-[var(--theme-surface)] overflow-hidden flex-shrink-0">
+                    <div className="relative w-14 h-16 rounded-none bg-[var(--theme-surface)] overflow-hidden flex-shrink-0">
                       {item.image && (
                         <Image src={item.image} alt={item.name} fill sizes="56px" className="object-cover" />
                       )}

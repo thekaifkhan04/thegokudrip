@@ -148,7 +148,7 @@ export function AdminCarouselManager({
           <button
             type="button"
             onClick={() => setShowPreview((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
           >
             <Eye className="w-4 h-4 text-[#1677FF]" />
             {showPreview ? "Hide Preview" : "Preview Slide"}
@@ -156,7 +156,7 @@ export function AdminCarouselManager({
           <button
             type="button"
             onClick={addSlide}
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
           >
             <Plus className="w-4 h-4" /> Add Slide
           </button>
@@ -164,7 +164,7 @@ export function AdminCarouselManager({
             type="button"
             onClick={handlePublish}
             disabled={saving}
-            className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {saving ? "Publishing..." : "Publish Carousel"}
           </button>
@@ -172,7 +172,7 @@ export function AdminCarouselManager({
       </div>
 
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
@@ -183,7 +183,7 @@ export function AdminCarouselManager({
           <div
             key={slide.id}
             onClick={() => setSelectedIndex(idx)}
-            className={`cursor-pointer rounded-[14px] border p-4 transition-colors flex items-center justify-between gap-3 ${
+            className={`cursor-pointer rounded-none border p-4 transition-colors flex items-center justify-between gap-3 ${
               selectedIndex === idx
                 ? "bg-[#07111F] text-white border-[#07111F]"
                 : "bg-white text-[#171B23] border-[#E4EAF2] hover:border-[#1677FF]"
@@ -208,7 +208,7 @@ export function AdminCarouselManager({
                 }}
                 disabled={idx === 0}
                 aria-label="Move slide up"
-                className="p-1 rounded-[6px] border border-current/20 disabled:opacity-30"
+                className="p-1 rounded-none border border-current/20 disabled:opacity-30"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -220,7 +220,7 @@ export function AdminCarouselManager({
                 }}
                 disabled={idx === slides.length - 1}
                 aria-label="Move slide down"
-                className="p-1 rounded-[6px] border border-current/20 disabled:opacity-30"
+                className="p-1 rounded-none border border-current/20 disabled:opacity-30"
               >
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
@@ -232,7 +232,7 @@ export function AdminCarouselManager({
                     removeSlide(idx);
                   }}
                   aria-label="Remove slide"
-                  className="p-1 rounded-[6px] text-red-400 hover:text-red-500"
+                  className="p-1 rounded-none text-red-400 hover:text-red-500"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -246,7 +246,7 @@ export function AdminCarouselManager({
       {showPreview && activeSlide && (
         <div className="space-y-2">
           <div
-            className="relative w-full h-[280px] sm:h-[340px] rounded-[20px] overflow-hidden border border-[#E4EAF2]"
+            className="relative w-full h-[280px] sm:h-[340px] rounded-none overflow-hidden border border-[#E4EAF2]"
             style={{ background: "linear-gradient(135deg, #07111F 0%, #0B1F3A 55%, #1677FF 100%)" }}
           >
             <SlideMedia
@@ -262,13 +262,13 @@ export function AdminCarouselManager({
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07111F]/45 via-[#07111F]/12 to-transparent" />
             <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2.5">
-              <span className="rounded-[10px] bg-[#1677FF] text-white font-bold text-xs uppercase tracking-[0.12em] px-6 py-3 shadow-lg ring-1 ring-white/25">
+              <span className="rounded-none bg-[#1677FF] text-white font-bold text-xs uppercase tracking-[0.12em] px-6 py-3 shadow-lg ring-1 ring-white/25">
                 SHOP NOW
               </span>
-              <div className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#07111F]/65 border border-white/15 px-2.5 py-1.5">
-                <span className="h-1.5 w-6 rounded-[6px] bg-[#318BFF]" />
-                <span className="h-1.5 w-2 rounded-[6px] bg-white/45" />
-                <span className="h-1.5 w-2 rounded-[6px] bg-white/45" />
+              <div className="inline-flex items-center gap-1.5 rounded-none bg-[#07111F]/65 border border-white/15 px-2.5 py-1.5">
+                <span className="h-1.5 w-6 rounded-none bg-[#318BFF]" />
+                <span className="h-1.5 w-2 rounded-none bg-white/45" />
+                <span className="h-1.5 w-2 rounded-none bg-white/45" />
               </div>
             </div>
           </div>
@@ -280,7 +280,7 @@ export function AdminCarouselManager({
 
       {/* Editor Form */}
       {activeSlide && (
-        <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4EAF2] pb-3">
             <h3 className="font-bold text-base">
               Editing Slot #{selectedIndex + 1}
@@ -446,7 +446,7 @@ export function AdminCarouselManager({
 
           {/* Slide Media Upload or URL */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center border-t border-[#E4EAF2] pt-4">
-            <label className="md:col-span-5 rounded-[12px] border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-4 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F5F8FC]">
+            <label className="md:col-span-5 rounded-none border-2 border-dashed border-[#E4EAF2] hover:border-[#1677FF] p-4 flex flex-col items-center justify-center text-center cursor-pointer bg-[#F5F8FC]">
               <UploadCloud className="w-5 h-5 text-[#1677FF] mb-1" />
               <span className="font-semibold">
                 {uploading ? "Uploading slide media..." : "Upload Image, GIF, or Video"}

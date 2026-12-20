@@ -85,7 +85,7 @@ export default function TrackOrderPage() {
 
         <form
           onSubmit={handleLookup}
-          className="rounded-[18px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+          className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
         >
           <div>
             <label className="block text-xs font-medium mb-1.5">Order Number</label>
@@ -122,24 +122,24 @@ export default function TrackOrderPage() {
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         {order && (
-          <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-bg)] p-6 space-y-6">
+          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] p-6 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--theme-border)]">
               <div>
                 <p className="font-bold text-xl">{order.orderNumber}</p>
                 <p className="text-xs text-[var(--theme-muted)]">Placed on {formatDateIN(order.createdAt)}</p>
               </div>
               <div className="flex items-center gap-2 text-xs">
-                <span className="rounded-[8px] bg-[var(--theme-primary)] text-white px-3 py-1 font-semibold">
+                <span className="rounded-none bg-[var(--theme-primary)] text-white px-3 py-1 font-semibold">
                   {order.fulfillmentStatus}
                 </span>
-                <span className="rounded-[8px] bg-[#07111F] text-white px-3 py-1 font-semibold">
+                <span className="rounded-none bg-[#07111F] text-white px-3 py-1 font-semibold">
                   {order.paymentStatus}
                 </span>
               </div>
             </div>
 
             {order.trackingNumber && (
-              <div className="rounded-[12px] bg-[var(--theme-surface)] p-4 text-sm">
+              <div className="rounded-none bg-[var(--theme-surface)] p-4 text-sm">
                 <p className="font-semibold">Courier &amp; Tracking</p>
                 <p className="text-xs text-[var(--theme-muted)] mt-1">
                   {order.courierName || "Courier Partner"} — Tracking ID:{" "}

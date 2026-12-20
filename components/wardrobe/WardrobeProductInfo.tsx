@@ -38,7 +38,7 @@ export function WardrobeProductInfo({
   const discount = calculateDiscountPercentage(displayPrice, product.compareAtPrice);
 
   return (
-    <div className="mt-7 rounded-[18px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-5 sm:p-6">
+    <div className="mt-7 rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-5 sm:p-6">
       <AnimatePresence mode="wait">
         <motion.div
           key={product.id}
@@ -66,7 +66,7 @@ export function WardrobeProductInfo({
                 </span>
               )}
               {discount > 0 && (
-                <span className="rounded-[6px] bg-[var(--theme-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-primary)]">
+                <span className="rounded-none bg-[var(--theme-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-primary)]">
                   Save {discount}%
                 </span>
               )}
@@ -86,7 +86,7 @@ export function WardrobeProductInfo({
                     type="button"
                     disabled={outOfStock}
                     onClick={() => onSelectVariant(variant.id)}
-                    className={`min-w-[40px] h-9 px-3 rounded-[8px] text-xs font-semibold border transition-colors ${
+                    className={`min-w-[40px] h-9 px-3 rounded-none text-xs font-semibold border transition-colors ${
                       outOfStock
                         ? "border-[var(--theme-border)] text-[var(--theme-muted)] line-through opacity-50 cursor-not-allowed"
                         : active

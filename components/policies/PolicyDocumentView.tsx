@@ -45,7 +45,7 @@ export function PolicyDocumentView({
           </section>
         ))}
 
-        <div className="rounded-[16px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 text-xs text-[var(--theme-muted)] space-y-2">
+        <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 text-xs text-[var(--theme-muted)] space-y-2">
           <p className="font-semibold text-[var(--theme-text)]">Merchant &amp; Support Details</p>
           <p>
             Brand: {settings.brandName} ({settings.brandIdentity})

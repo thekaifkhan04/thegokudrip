@@ -40,14 +40,14 @@ export function LatestDropsSection({
           <div
             role="tablist"
             aria-label="Product collections"
-            className="inline-flex rounded-[12px] p-1 bg-[var(--theme-surface)] border border-[var(--theme-border)]"
+            className="inline-flex rounded-none p-1 bg-[var(--theme-surface)] border border-[var(--theme-border)]"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "new"}
               onClick={() => setActiveTab("new")}
-              className={`px-4 py-2 rounded-[9px] text-xs font-semibold transition-colors ${
+              className={`px-4 py-2 rounded-none text-xs font-semibold transition-colors ${
                 activeTab === "new"
                   ? "bg-[var(--theme-button-bg)] text-[var(--theme-button-text)]"
                   : "text-[var(--theme-muted)] hover:text-[var(--theme-text)]"
@@ -60,7 +60,7 @@ export function LatestDropsSection({
               role="tab"
               aria-selected={activeTab === "bestsellers"}
               onClick={() => setActiveTab("bestsellers")}
-              className={`px-4 py-2 rounded-[9px] text-xs font-semibold transition-colors ${
+              className={`px-4 py-2 rounded-none text-xs font-semibold transition-colors ${
                 activeTab === "bestsellers"
                   ? "bg-[var(--theme-button-bg)] text-[var(--theme-button-text)]"
                   : "text-[var(--theme-muted)] hover:text-[var(--theme-text)]"

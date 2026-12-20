@@ -53,7 +53,7 @@ export function ShopByCategorySection({
             >
               <Link
                 href={`/shop?category=${cat.slug}`}
-                className="group block rounded-[16px] overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-bg)] hover:border-[var(--theme-primary)] transition-colors"
+                className="group block rounded-none overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-bg)] hover:border-[var(--theme-primary)] transition-colors"
               >
                 <div className="relative aspect-[4/5] overflow-hidden bg-[#07111F]">
                   <Image
@@ -88,7 +88,7 @@ export function CampaignWorldSection({ settings }: { settings: PublicSiteSetting
   return (
     <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
       <div
-        className="relative overflow-hidden rounded-[24px] text-white border border-white/10"
+        className="relative overflow-hidden rounded-none text-white border border-white/10"
         style={{ backgroundColor: "#07111F" }}
       >
         {/* Subtle Electric Blue ambient light */}
@@ -105,7 +105,7 @@ export function CampaignWorldSection({ settings }: { settings: PublicSiteSetting
             transition={{ duration: 0.4 }}
             className="lg:col-span-6 space-y-5"
           >
-            <span className="inline-block rounded-[8px] bg-[#1677FF]/20 border border-[#318BFF]/30 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A9D3FF]">
+            <span className="inline-block rounded-none bg-[#1677FF]/20 border border-[#318BFF]/30 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A9D3FF]">
               The TGD World
             </span>
             <h2 className="tgd-display-hero">
@@ -132,7 +132,7 @@ export function CampaignWorldSection({ settings }: { settings: PublicSiteSetting
             transition={{ duration: 0.45 }}
             className="lg:col-span-6"
           >
-            <div className="relative aspect-[16/10] rounded-[18px] overflow-hidden border border-white/15 bg-[#0B1F3A]">
+            <div className="relative aspect-[16/10] rounded-none overflow-hidden border border-white/15 bg-[#0B1F3A]">
               <Image
                 src={settings.campaignImageUrl || "/brand/tgd-world-banner.webp"}
                 alt="THE GOKU DRIP Campaign"

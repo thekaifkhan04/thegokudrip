@@ -128,17 +128,17 @@ export function AdminCategoriesCollectionsManager({
   return (
     <div className="space-y-6">
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Categories */}
-        <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
           <h2 className="font-bold text-lg">Categories</h2>
 
-          <form onSubmit={saveCategory} className="rounded-[14px] bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
+          <form onSubmit={saveCategory} className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
             <p className="font-semibold text-[#1677FF]">
               {editingCat ? `Editing: ${editingCat.name}` : "Add New Category"}
             </p>
@@ -171,7 +171,7 @@ export function AdminCategoriesCollectionsManager({
                 placeholder="Category image URL"
                 className="tgd-input flex-1 px-3 py-2"
               />
-              <label className="cursor-pointer rounded-[10px] border border-[#E4EAF2] bg-white px-3 py-2 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
+              <label className="cursor-pointer rounded-none border border-[#E4EAF2] bg-white px-3 py-2 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
                 <UploadCloud className="w-3.5 h-3.5 text-[#1677FF]" /> Upload
                 <input
                   type="file"
@@ -201,14 +201,14 @@ export function AdminCategoriesCollectionsManager({
                       setCatDesc("");
                       setCatImg("");
                     }}
-                    className="rounded-[10px] border border-[#E4EAF2] bg-white px-3 py-2 font-semibold"
+                    className="rounded-none border border-[#E4EAF2] bg-white px-3 py-2 font-semibold"
                   >
                     Cancel
                   </button>
                 )}
                 <button
                   type="submit"
-                  className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
+                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   {editingCat ? "Update" : "Add Category"}
@@ -222,7 +222,7 @@ export function AdminCategoriesCollectionsManager({
               <div key={c.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {c.imageUrl && (
-                    <div className="relative w-10 h-10 rounded-[8px] overflow-hidden bg-[#F5F8FC] flex-shrink-0">
+                    <div className="relative w-10 h-10 rounded-none overflow-hidden bg-[#F5F8FC] flex-shrink-0">
                       <Image src={c.imageUrl} alt={c.name} fill sizes="40px" className="object-cover" />
                     </div>
                   )}
@@ -249,7 +249,7 @@ export function AdminCategoriesCollectionsManager({
                       setCatOrder(String(c.sortOrder));
                       setCatActive(c.isActive);
                     }}
-                    className="p-1.5 rounded-[8px] hover:bg-[#F5F8FC] text-[#1677FF]"
+                    className="p-1.5 rounded-none hover:bg-[#F5F8FC] text-[#1677FF]"
                     aria-label={`Edit ${c.name}`}
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -260,7 +260,7 @@ export function AdminCategoriesCollectionsManager({
                       await fetch(`/api/admin/categories?id=${c.id}`, { method: "DELETE" });
                       await onReload();
                     }}
-                    className="p-1.5 rounded-[8px] hover:bg-red-50 text-red-600"
+                    className="p-1.5 rounded-none hover:bg-red-50 text-red-600"
                     aria-label={`Remove ${c.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -272,10 +272,10 @@ export function AdminCategoriesCollectionsManager({
         </div>
 
         {/* Collections */}
-        <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
           <h2 className="font-bold text-lg">Collections</h2>
 
-          <form onSubmit={saveCollection} className="rounded-[14px] bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
+          <form onSubmit={saveCollection} className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
             <p className="font-semibold text-[#1677FF]">
               {editingCol ? `Editing: ${editingCol.name}` : "Add New Collection"}
             </p>
@@ -308,7 +308,7 @@ export function AdminCategoriesCollectionsManager({
                 placeholder="Banner image URL"
                 className="tgd-input flex-1 px-3 py-2"
               />
-              <label className="cursor-pointer rounded-[10px] border border-[#E4EAF2] bg-white px-3 py-2 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
+              <label className="cursor-pointer rounded-none border border-[#E4EAF2] bg-white px-3 py-2 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
                 <UploadCloud className="w-3.5 h-3.5 text-[#1677FF]" /> Upload
                 <input
                   type="file"
@@ -338,14 +338,14 @@ export function AdminCategoriesCollectionsManager({
                       setColDesc("");
                       setColImg("");
                     }}
-                    className="rounded-[10px] border border-[#E4EAF2] bg-white px-3 py-2 font-semibold"
+                    className="rounded-none border border-[#E4EAF2] bg-white px-3 py-2 font-semibold"
                   >
                     Cancel
                   </button>
                 )}
                 <button
                   type="submit"
-                  className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
+                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   {editingCol ? "Update" : "Add Collection"}
@@ -359,7 +359,7 @@ export function AdminCategoriesCollectionsManager({
               <div key={c.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {c.bannerImageUrl && (
-                    <div className="relative w-12 h-9 rounded-[8px] overflow-hidden bg-[#F5F8FC] flex-shrink-0">
+                    <div className="relative w-12 h-9 rounded-none overflow-hidden bg-[#F5F8FC] flex-shrink-0">
                       <Image src={c.bannerImageUrl} alt={c.name} fill sizes="48px" className="object-cover" />
                     </div>
                   )}
@@ -386,7 +386,7 @@ export function AdminCategoriesCollectionsManager({
                       setColOrder(String(c.sortOrder));
                       setColActive(c.isActive);
                     }}
-                    className="p-1.5 rounded-[8px] hover:bg-[#F5F8FC] text-[#1677FF]"
+                    className="p-1.5 rounded-none hover:bg-[#F5F8FC] text-[#1677FF]"
                     aria-label={`Edit ${c.name}`}
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -397,7 +397,7 @@ export function AdminCategoriesCollectionsManager({
                       await fetch(`/api/admin/collections?id=${c.id}`, { method: "DELETE" });
                       await onReload();
                     }}
-                    className="p-1.5 rounded-[8px] hover:bg-red-50 text-red-600"
+                    className="p-1.5 rounded-none hover:bg-red-50 text-red-600"
                     aria-label={`Remove ${c.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />

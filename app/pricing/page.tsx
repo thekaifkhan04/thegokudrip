@@ -19,7 +19,7 @@ export default async function PricingCatalogPage() {
   return (
     <div className="bg-[var(--theme-bg)]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-12">
-        <div className="overflow-x-auto rounded-[16px] border border-[var(--theme-border)]">
+        <div className="overflow-x-auto rounded-none border border-[var(--theme-border)]">
           <table className="w-full text-left text-sm">
             <thead className="bg-[var(--theme-surface)] text-xs uppercase tracking-wider font-semibold border-b border-[var(--theme-border)]">
               <tr>
@@ -39,7 +39,7 @@ export default async function PricingCatalogPage() {
                   <tr key={p.id} className="hover:bg-[var(--theme-surface)]/70">
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        <div className="relative w-12 h-14 rounded-[10px] bg-[var(--theme-surface)] flex-shrink-0 overflow-hidden">
+                        <div className="relative w-12 h-14 rounded-none bg-[var(--theme-surface)] flex-shrink-0 overflow-hidden">
                           <Image src={img} alt={p.name} fill sizes="48px" className="object-cover" />
                         </div>
                         <div>

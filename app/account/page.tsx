@@ -101,7 +101,7 @@ export default function AccountPage() {
   if (!profile) {
     return (
       <div className="bg-[var(--theme-surface)] min-h-[70vh] py-14 px-4">
-        <div className="max-w-md mx-auto rounded-[20px] bg-[var(--theme-bg)] border border-[var(--theme-border)] p-8 space-y-6">
+        <div className="max-w-md mx-auto rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-8 space-y-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)]">
               THE GOKU DRIP Account
@@ -113,7 +113,7 @@ export default function AccountPage() {
           </div>
 
           {oauthError && (
-            <div className="rounded-[12px] bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+            <div className="rounded-none bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
               {oauthError}
             </div>
           )}
@@ -136,7 +136,7 @@ export default function AccountPage() {
               </a>
             )}
             {!providers.google && !providers.github && (
-              <div className="rounded-[12px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-4 text-xs text-[var(--theme-muted)]">
+              <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-4 text-xs text-[var(--theme-muted)]">
                 OAuth is not yet configured on this server. Add{" "}
                 <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
                 <code>.env</code> to enable customer OAuth sign-in.
@@ -160,7 +160,7 @@ export default function AccountPage() {
       <div className="max-w-5xl mx-auto space-y-10">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[var(--theme-border)]">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-[12px] bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center">
+            <div className="w-11 h-11 rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center">
               <UserCheck className="w-5 h-5 text-[var(--theme-primary)]" />
             </div>
             <div>
@@ -185,7 +185,7 @@ export default function AccountPage() {
           </h2>
 
           {profile.orders.length === 0 ? (
-            <div className="rounded-[16px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center space-y-3">
+            <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center space-y-3">
               <p className="text-sm text-[var(--theme-muted)]">You have not placed any orders yet.</p>
               <Link href="/shop" className="inline-block tgd-btn-primary px-5 py-2.5 text-xs">
                 Shop Collection
@@ -196,7 +196,7 @@ export default function AccountPage() {
               {profile.orders.map((order) => (
                 <div
                   key={order.id}
-                  className="rounded-[16px] border border-[var(--theme-border)] bg-[var(--theme-bg)] p-5 space-y-3"
+                  className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--theme-border)]">
                     <div>
@@ -204,10 +204,10 @@ export default function AccountPage() {
                       <p className="text-xs text-[var(--theme-muted)]">{formatDateIN(order.createdAt)}</p>
                     </div>
                     <div className="flex items-center gap-2.5 text-xs">
-                      <span className="rounded-[8px] px-2.5 py-1 bg-[var(--theme-surface)] border border-[var(--theme-border)] font-semibold">
+                      <span className="rounded-none px-2.5 py-1 bg-[var(--theme-surface)] border border-[var(--theme-border)] font-semibold">
                         {order.fulfillmentStatus}
                       </span>
-                      <span className="rounded-[8px] px-2.5 py-1 bg-[#07111F] text-white font-semibold">
+                      <span className="rounded-none px-2.5 py-1 bg-[#07111F] text-white font-semibold">
                         {order.paymentStatus}
                       </span>
                       <span className="font-bold text-base">

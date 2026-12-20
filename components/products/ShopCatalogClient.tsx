@@ -97,7 +97,7 @@ function CatalogSelect({
           aria-labelledby={id}
           className={`absolute top-[calc(100%+6px)] ${
             align === "right" ? "right-0" : "left-0"
-          } min-w-full w-max max-w-[260px] z-30 rounded-[12px] border border-[var(--theme-border)] bg-[var(--theme-bg)] shadow-[0_12px_30px_rgba(7,17,31,0.12)] p-1.5 space-y-0.5`}
+          } min-w-full w-max max-w-[260px] z-30 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] shadow-[0_12px_30px_rgba(7,17,31,0.12)] p-1.5 space-y-0.5`}
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;
@@ -111,7 +111,7 @@ function CatalogSelect({
                       onChange(opt.value);
                     }
                   }}
-                  className={`w-full px-3 py-2 rounded-[8px] text-xs text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-none text-xs text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                     isSelected
                       ? "bg-[var(--theme-primary)]/10 text-[var(--theme-primary)] font-semibold"
                       : "text-[var(--theme-text)] hover:bg-[var(--theme-surface)] font-medium"
@@ -231,7 +231,7 @@ export function ShopCatalogClient({
             <SlidersHorizontal className="w-4 h-4 text-[var(--theme-primary)]" />
             <span>Filters</span>
             {activeFilterCount > 0 && (
-              <span className="rounded-[6px] bg-[var(--theme-primary)] text-white px-1.5 py-0.5 text-[10px] font-bold">
+              <span className="rounded-none bg-[var(--theme-primary)] text-white px-1.5 py-0.5 text-[10px] font-bold">
                 {activeFilterCount}
               </span>
             )}
@@ -285,7 +285,7 @@ export function ShopCatalogClient({
 
       {/* Collapsible Compact Filter Panel */}
       {filtersOpen && (
-        <div className="rounded-[16px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-5 sm:p-6 space-y-5">
+        <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--theme-border)]">
             <h2 className="font-semibold text-sm text-[var(--theme-text)]">
               Filter Products
@@ -304,7 +304,7 @@ export function ShopCatalogClient({
                 type="button"
                 onClick={() => setFiltersOpen(false)}
                 aria-label="Close filters"
-                className="w-8 h-8 rounded-[10px] inline-flex items-center justify-center text-[var(--theme-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-border)]/50 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-none inline-flex items-center justify-center text-[var(--theme-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-border)]/50 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -439,7 +439,7 @@ export function ShopCatalogClient({
                     setSize(next);
                     applyFilters({ size: next });
                   }}
-                  className={`h-9 px-3.5 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`h-9 px-3.5 rounded-none text-xs font-semibold border transition-colors cursor-pointer ${
                     size === sz
                       ? "bg-[var(--theme-button-bg)] text-white border-[var(--theme-button-bg)]"
                       : "bg-[var(--theme-bg)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
@@ -455,7 +455,7 @@ export function ShopCatalogClient({
 
       {/* Product Grid */}
       {products.length === 0 ? (
-        <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
+        <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
           <p className="font-bold text-xl">No matching products found</p>
           <p className="text-sm text-[var(--theme-muted)]">
             Try clearing one of your size, category, or price filters.
@@ -486,7 +486,7 @@ export function ShopCatalogClient({
                 key={pNum}
                 type="button"
                 onClick={() => applyFilters({ page: pNum })}
-                className={`w-10 h-10 rounded-[10px] text-xs font-semibold border transition-colors ${
+                className={`w-10 h-10 rounded-none text-xs font-semibold border transition-colors ${
                   pNum === page
                     ? "bg-[var(--theme-button-bg)] text-white border-[var(--theme-button-bg)]"
                     : "bg-[var(--theme-bg)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"

@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, Plus_Jakarta_Sans } from "next/font/google";
+import { Syncopate, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/store/store-context";
-import { AnnouncementMarquee } from "@/components/navigation/AnnouncementMarquee";
-import { Navbar } from "@/components/navigation/Navbar";
+import { ConditionalNavbar } from "@/components/navigation/ConditionalNavbar";
 import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/cart/CartDrawer";
+import { RouteTransitionOverlay } from "@/components/navigation/RouteTransitionOverlay";
 import { getPublicSiteSettings } from "@/lib/services/storefront";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { SEED_CATEGORIES, SEED_COLLECTIONS } from "@/lib/services/default-catalog";
 import { themeConfigToCssVars } from "@/lib/theme";
 
-const bebasNeue = Bebas_Neue({
-  variable: "--font-bebas",
+const syncopate = Syncopate({
+  variable: "--font-syncopate",
   subsets: ["latin"],
-  weight: "400",
+  weight: ["400", "700"],
   display: "swap",
 });
 
@@ -86,21 +86,19 @@ export default async function RootLayout({
     <html
       lang="en"
       style={themeVars}
-      className={`${bebasNeue.variable} ${plusJakartaSans.variable} h-full antialiased`}
+      className={`${syncopate.variable} ${plusJakartaSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-body bg-[var(--theme-bg)] text-[var(--theme-text)] selection:bg-[var(--theme-primary)] selection:text-white">
         <StoreProvider>
-          <AnnouncementMarquee
-            enabled={settings.marqueeEnabled}
-            items={settings.marqueeItems}
-            speedSeconds={settings.marqueeSpeed}
-            bgColor={settings.marqueeBgColor}
-            textColor={settings.marqueeTextColor}
+          <ConditionalNavbar
+            settings={settings}
+            categories={categories}
+            collections={collections}
           />
-          <Navbar settings={settings} categories={categories} collections={collections} />
           <main className="flex-1">{children}</main>
           <Footer settings={settings} categories={categories} />
           <CartDrawer settings={settings} />
+          <RouteTransitionOverlay />
         </StoreProvider>
       </body>
     </html>

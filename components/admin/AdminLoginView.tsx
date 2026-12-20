@@ -41,9 +41,9 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <div className="min-h-screen bg-[#07111F] text-white flex items-center justify-center px-4">
-      <div className="max-w-md w-full rounded-[20px] bg-[#0B1F3A] border border-white/15 p-8 space-y-6 shadow-2xl">
+      <div className="max-w-md w-full rounded-none bg-[#0B1F3A] border border-white/15 p-8 space-y-6 shadow-2xl">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[12px] bg-[#1677FF] flex items-center justify-center shadow-lg shadow-[#1677FF]/30">
+          <div className="w-11 h-11 rounded-none bg-[#1677FF] flex items-center justify-center shadow-lg shadow-[#1677FF]/30">
             <Lock className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -60,7 +60,7 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
         </p>
 
         {error && (
-          <div className="rounded-[12px] bg-red-500/15 border border-red-400/35 px-3.5 py-2.5 text-xs text-red-200">
+          <div className="rounded-none bg-red-500/15 border border-red-400/35 px-3.5 py-2.5 text-xs text-red-200">
             {error}
           </div>
         )}
@@ -69,7 +69,7 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
           {providers.google && (
             <a
               href="/api/auth/oauth/google?scope=admin&next=/admin"
-              className="w-full rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
+              className="w-full rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
             >
               <ShieldCheck className="w-4 h-4" /> Continue with Google
             </a>
@@ -77,13 +77,13 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
           {providers.github && (
             <a
               href="/api/auth/oauth/github?scope=admin&next=/admin"
-              className="w-full rounded-[10px] border border-white/20 hover:border-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
+              className="w-full rounded-none border border-white/20 hover:border-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
             >
               Continue with GitHub
             </a>
           )}
           {!providers.google && !providers.github && (
-            <div className="rounded-[12px] bg-[#07111F] border border-white/15 p-4 text-xs text-white/70">
+            <div className="rounded-none bg-[#07111F] border border-white/15 p-4 text-xs text-white/70">
               Configure <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
               <code>.env</code> to enable Admin OAuth login.
             </div>

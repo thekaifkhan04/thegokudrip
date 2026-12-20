@@ -220,20 +220,20 @@ export function AdminDashboardShell() {
           <button
             type="button"
             onClick={loadAll}
-            className="rounded-[10px] border border-white/20 px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#318BFF] hover:text-[#A9D3FF] transition-colors"
+            className="rounded-none border border-white/20 px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#318BFF] hover:text-[#A9D3FF] transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
           <Link
             href="/"
-            className="rounded-[10px] border border-white/20 px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#318BFF] hover:text-[#A9D3FF] transition-colors"
+            className="rounded-none border border-white/20 px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#318BFF] hover:text-[#A9D3FF] transition-colors"
           >
             Storefront <ExternalLink className="w-3.5 h-3.5" />
           </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" /> Sign Out
           </button>
@@ -273,7 +273,7 @@ export function AdminDashboardShell() {
                 { label: "Active / Pending", value: overview.metrics.pendingOrders },
                 { label: "Delivered", value: overview.metrics.deliveredOrders },
               ].map((m) => (
-                <div key={m.label} className="rounded-[16px] bg-white border border-[#E4EAF2] p-5">
+                <div key={m.label} className="rounded-none bg-white border border-[#E4EAF2] p-5">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7D8795]">
                     {m.label}
                   </p>
@@ -284,7 +284,7 @@ export function AdminDashboardShell() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Launch Readiness Checklist */}
-              <div className="lg:col-span-7 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+              <div className="lg:col-span-7 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="font-bold text-lg">
@@ -295,7 +295,7 @@ export function AdminDashboardShell() {
                     </p>
                   </div>
                   <span
-                    className={`rounded-[8px] px-3 py-1 text-[10px] font-semibold uppercase ${
+                    className={`rounded-none px-3 py-1 text-[10px] font-semibold uppercase ${
                       overview.readiness.readyForGatewayReview
                         ? "bg-emerald-100 text-emerald-800"
                         : "bg-amber-100 text-amber-900"
@@ -333,7 +333,7 @@ export function AdminDashboardShell() {
 
               {/* Low Stock & 7-day Sales */}
               <div className="lg:col-span-5 space-y-6">
-                <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-3">
+                <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-3">
                   <h2 className="font-bold text-base">
                     7-Day Sales Overview
                   </h2>
@@ -349,7 +349,7 @@ export function AdminDashboardShell() {
                   </div>
                 </div>
 
-                <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-3">
+                <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-3">
                   <h2 className="font-bold text-base flex items-center gap-2">
                     <Package className="w-4 h-4 text-[#1677FF]" /> Low-Stock Alerts (≤ 5)
                   </h2>
@@ -428,7 +428,7 @@ export function AdminDashboardShell() {
         {tab === "orders" && <AdminOrdersManager orders={orders} onReload={loadAll} />}
 
         {tab === "customers" && (
-          <div className="rounded-[18px] bg-white border border-[#E4EAF2] overflow-x-auto">
+          <div className="rounded-none bg-white border border-[#E4EAF2] overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F5F8FC] uppercase font-semibold border-b border-[#E4EAF2] text-[#7D8795]">
                 <tr>
@@ -457,7 +457,7 @@ export function AdminDashboardShell() {
                       <td className="p-3.5">{c.orders.length}</td>
                       <td className="p-3.5">
                         <span
-                          className={`rounded-[6px] px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-none px-2 py-0.5 text-[10px] font-semibold ${
                             c.isActive
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-red-100 text-red-700"
@@ -509,7 +509,7 @@ export function AdminDashboardShell() {
                 setCouponCode("");
                 await loadAll();
               }}
-              className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs"
+              className="rounded-none bg-white border border-[#E4EAF2] p-6 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs"
             >
               <div>
                 <label className="block font-semibold mb-1.5">Code</label>
@@ -553,12 +553,12 @@ export function AdminDashboardShell() {
                   className="tgd-input w-full px-3 py-2"
                 />
               </div>
-              <button className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold transition-colors">
+              <button className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold transition-colors">
                 Create Coupon
               </button>
             </form>
 
-            <div className="rounded-[18px] bg-white border border-[#E4EAF2] overflow-x-auto">
+            <div className="rounded-none bg-white border border-[#E4EAF2] overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F5F8FC] uppercase font-semibold border-b border-[#E4EAF2] text-[#7D8795]">
                   <tr>
@@ -586,7 +586,7 @@ export function AdminDashboardShell() {
                       </td>
                       <td className="p-3.5">
                         <span
-                          className={`rounded-[6px] px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-none px-2 py-0.5 text-[10px] font-semibold ${
                             cp.isActive
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-neutral-100 text-[#7D8795]"
@@ -648,7 +648,7 @@ export function AdminDashboardShell() {
 
         {tab === "inbox" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+            <div className="lg:col-span-8 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
               <h2 className="font-bold text-lg">
                 Contact Enquiries ({messages.length})
               </h2>
@@ -659,13 +659,13 @@ export function AdminDashboardShell() {
                   {messages.map((m) => (
                     <div
                       key={m.id}
-                      className="rounded-[14px] border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4 space-y-1.5"
+                      className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4 space-y-1.5"
                     >
                       <div className="flex justify-between gap-2">
                         <span className="font-bold">
                           {m.subject} ({m.category})
                         </span>
-                        <span className="rounded-[6px] bg-[#1677FF]/10 text-[#1677FF] px-2 py-0.5 text-[10px] font-semibold uppercase">
+                        <span className="rounded-none bg-[#1677FF]/10 text-[#1677FF] px-2 py-0.5 text-[10px] font-semibold uppercase">
                           {m.status}
                         </span>
                       </div>
@@ -695,7 +695,7 @@ export function AdminDashboardShell() {
               )}
             </div>
 
-            <div className="lg:col-span-4 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+            <div className="lg:col-span-4 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
               <h2 className="font-bold text-lg">
                 Newsletter List ({subscribers.length})
               </h2>
@@ -709,14 +709,14 @@ export function AdminDashboardShell() {
               </div>
             </div>
 
-            <div className="lg:col-span-12 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+            <div className="lg:col-span-12 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
               <h2 className="font-bold text-lg">Product Reviews ({reviews.length})</h2>
               {reviews.length === 0 ? (
                 <p className="text-xs text-[#7D8795]">No customer reviews submitted yet.</p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   {reviews.map((rv) => (
-                    <div key={rv.id} className="rounded-[14px] border border-[#E4EAF2] p-4 space-y-1.5">
+                    <div key={rv.id} className="rounded-none border border-[#E4EAF2] p-4 space-y-1.5">
                       <div className="flex justify-between gap-2">
                         <span className="font-bold">
                           {rv.customerName} · {rv.rating}/5 {rv.product?.name ? `— ${rv.product.name}` : ""}
@@ -731,7 +731,7 @@ export function AdminDashboardShell() {
                             });
                             await loadAll();
                           }}
-                          className={`rounded-[6px] px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                          className={`rounded-none px-2 py-0.5 text-[10px] font-semibold uppercase ${
                             rv.isApproved ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
                           }`}
                         >
@@ -749,7 +749,7 @@ export function AdminDashboardShell() {
 
         {tab === "team" && admin.role === "SUPER_ADMIN" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5">
+            <div className="lg:col-span-5 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5">
               <div>
                 <h2 className="font-bold text-lg">OAuth Admin Allowlist</h2>
                 <p className="text-xs text-[#7D8795]">
@@ -800,7 +800,7 @@ export function AdminDashboardShell() {
                 </select>
                 <button
                   type="submit"
-                  className="w-full rounded-[10px] bg-[#1677FF] text-white py-2.5 font-semibold"
+                  className="w-full rounded-none bg-[#1677FF] text-white py-2.5 font-semibold"
                 >
                   Authorize OAuth Admin
                 </button>
@@ -823,7 +823,7 @@ export function AdminDashboardShell() {
                         });
                         await loadAll();
                       }}
-                      className={`rounded-[8px] px-2.5 py-1 font-semibold ${
+                      className={`rounded-none px-2.5 py-1 font-semibold ${
                         member.isActive
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-red-100 text-red-700"
@@ -836,7 +836,7 @@ export function AdminDashboardShell() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+            <div className="lg:col-span-7 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
               <h2 className="font-bold text-lg">Admin Audit Logs ({auditLogs.length})</h2>
               {auditLogs.length === 0 ? (
                 <p className="text-xs text-[#7D8795]">No admin audit entries recorded yet.</p>

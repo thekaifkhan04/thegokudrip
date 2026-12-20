@@ -45,7 +45,7 @@ export default async function FaqsPage() {
         {faqs.map((item) => (
           <div
             key={item.q}
-            className="rounded-[16px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 space-y-2"
+            className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 space-y-2"
           >
             <h2 className="font-bold text-base sm:text-lg">{item.q}</h2>
             <p className="text-sm text-[var(--theme-muted)] leading-relaxed">{item.a}</p>

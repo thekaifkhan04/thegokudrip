@@ -31,7 +31,7 @@ export default function WishlistPage() {
         {loading ? (
           <p className="text-sm text-[var(--theme-muted)]">Loading your saved products...</p>
         ) : saved.length === 0 ? (
-          <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
+          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
             <ShoppingBag className="w-10 h-10 text-[var(--theme-muted)] mx-auto" />
             <h2 className="font-bold text-xl">Your saved list is empty</h2>
             <p className="text-sm text-[var(--theme-muted)] max-w-md mx-auto">

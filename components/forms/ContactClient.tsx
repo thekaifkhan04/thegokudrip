@@ -59,7 +59,7 @@ export function ContactClient({ settings }: { settings: PublicSiteSettings }) {
     <div className="bg-[var(--theme-bg)]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-12 grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-5 space-y-6">
-          <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 space-y-4">
+          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 space-y-4">
             <h2 className="font-bold text-lg">Business &amp; Contact Details</h2>
             <div className="space-y-3 text-sm">
               <p>
@@ -127,7 +127,7 @@ export function ContactClient({ settings }: { settings: PublicSiteSettings }) {
         <div className="lg:col-span-7">
           <form
             onSubmit={handleSubmit}
-            className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-bg)] p-6 sm:p-8 space-y-4"
+            className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] p-6 sm:p-8 space-y-4"
           >
             <h2 className="font-bold text-xl">Send an Enquiry</h2>
 
@@ -216,7 +216,7 @@ export function ContactClient({ settings }: { settings: PublicSiteSettings }) {
 
             {error && <p className="text-xs text-red-600">{error}</p>}
             {success && (
-              <p className="text-xs font-semibold text-emerald-700 rounded-[10px] bg-emerald-50 border border-emerald-200 p-3">
+              <p className="text-xs font-semibold text-emerald-700 rounded-none bg-emerald-50 border border-emerald-200 p-3">
                 {success}
               </p>
             )}

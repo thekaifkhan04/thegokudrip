@@ -156,7 +156,7 @@ export function AdminWardrobeManager({
       </div>
 
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
@@ -164,7 +164,7 @@ export function AdminWardrobeManager({
       {/* Wardrobe Section Heading */}
       <form
         onSubmit={saveHeading}
-        className="rounded-[18px] bg-white border border-[#E4EAF2] p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs"
+        className="rounded-none bg-white border border-[#E4EAF2] p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs"
       >
         <div className="md:col-span-4">
           <label className="block font-semibold mb-1.5">Wardrobe Section Title</label>
@@ -185,14 +185,14 @@ export function AdminWardrobeManager({
         <button
           type="submit"
           disabled={savingMeta}
-          className="md:col-span-2 rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold"
+          className="md:col-span-2 rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold"
         >
           {savingMeta ? "Saving..." : "Save Copy"}
         </button>
       </form>
 
       {/* Active Wardrobe Rail Items */}
-      <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-base">
           Active Rail Garments ({sortedWardrobe.length})
         </h3>
@@ -219,11 +219,11 @@ export function AdminWardrobeManager({
                     setDraggedId(null);
                     if (fromIdx !== -1) await moveIndex(fromIdx, idx);
                   }}
-                  className="rounded-[14px] bg-[#F5F8FC] border border-[#E4EAF2] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center text-xs"
+                  className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center text-xs"
                 >
                   <div className="lg:col-span-4 flex items-center gap-3">
                     <GripVertical className="w-4 h-4 text-[#7D8795] cursor-grab flex-shrink-0" />
-                    <div className="relative w-12 h-14 rounded-[10px] bg-white border border-[#E4EAF2] flex-shrink-0">
+                    <div className="relative w-12 h-14 rounded-none bg-white border border-[#E4EAF2] flex-shrink-0">
                       <Image
                         src={previewImg}
                         alt={item.name}
@@ -303,7 +303,7 @@ export function AdminWardrobeManager({
                   </div>
 
                   <div className="lg:col-span-3 flex flex-wrap items-center justify-end gap-2">
-                    <label className="cursor-pointer rounded-[8px] border border-[#E4EAF2] bg-white px-2.5 py-1.5 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
+                    <label className="cursor-pointer rounded-none border border-[#E4EAF2] bg-white px-2.5 py-1.5 font-semibold inline-flex items-center gap-1 hover:border-[#1677FF]">
                       <UploadCloud className="w-3.5 h-3.5 text-[#1677FF]" />
                       PNG
                       <input
@@ -318,7 +318,7 @@ export function AdminWardrobeManager({
                       onClick={() => moveIndex(idx, idx - 1)}
                       disabled={idx === 0}
                       aria-label="Move earlier"
-                      className="p-1.5 rounded-[8px] border border-[#E4EAF2] bg-white disabled:opacity-30"
+                      className="p-1.5 rounded-none border border-[#E4EAF2] bg-white disabled:opacity-30"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -327,7 +327,7 @@ export function AdminWardrobeManager({
                       onClick={() => moveIndex(idx, idx + 1)}
                       disabled={idx === sortedWardrobe.length - 1}
                       aria-label="Move later"
-                      className="p-1.5 rounded-[8px] border border-[#E4EAF2] bg-white disabled:opacity-30"
+                      className="p-1.5 rounded-none border border-[#E4EAF2] bg-white disabled:opacity-30"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -356,7 +356,7 @@ export function AdminWardrobeManager({
 
       {/* Add Catalog Products to Wardrobe */}
       {otherProducts.length > 0 && (
-        <div className="rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-4">
+        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
           <h3 className="font-bold text-base">
             Add Products to Wardrobe ({otherProducts.length})
           </h3>
@@ -364,7 +364,7 @@ export function AdminWardrobeManager({
             {otherProducts.map((p) => (
               <div
                 key={p.id}
-                className="rounded-[12px] border border-[#E4EAF2] bg-[#F5F8FC] p-3.5 flex items-center justify-between gap-3"
+                className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC] p-3.5 flex items-center justify-between gap-3"
               >
                 <span className="font-semibold truncate">{p.name}</span>
                 <button
@@ -378,7 +378,7 @@ export function AdminWardrobeManager({
                       },
                     ])
                   }
-                  className="rounded-[8px] bg-[#1677FF] text-white px-3 py-1.5 font-semibold whitespace-nowrap hover:bg-[#318BFF]"
+                  className="rounded-none bg-[#1677FF] text-white px-3 py-1.5 font-semibold whitespace-nowrap hover:bg-[#318BFF]"
                 >
                   Add to Rail
                 </button>

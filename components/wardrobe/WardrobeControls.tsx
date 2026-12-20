@@ -26,7 +26,7 @@ export function WardrobeControls({
           type="button"
           onClick={onPrev}
           aria-label="Previous garment"
-          className="w-10 h-10 rounded-[10px] border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] flex items-center justify-center hover:bg-[var(--theme-primary)] hover:text-white hover:border-[var(--theme-primary)] transition-colors"
+          className="w-10 h-10 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] flex items-center justify-center hover:bg-[var(--theme-primary)] hover:text-white hover:border-[var(--theme-primary)] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -34,7 +34,7 @@ export function WardrobeControls({
           type="button"
           onClick={onNext}
           aria-label="Next garment"
-          className="w-10 h-10 rounded-[10px] border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] flex items-center justify-center hover:bg-[var(--theme-primary)] hover:text-white hover:border-[var(--theme-primary)] transition-colors"
+          className="w-10 h-10 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] flex items-center justify-center hover:bg-[var(--theme-primary)] hover:text-white hover:border-[var(--theme-primary)] transition-colors"
         >
           <ArrowRight className="w-4 h-4" />
         </button>

@@ -1,0 +1,88 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { PublicSiteSettings } from "@/lib/services/storefront";
+import { Navbar } from "./Navbar";
+
+interface NavLinkItem {
+  name: string;
+  slug: string;
+}
+
+/**
+ * On the homepage ("/"), keeps the standard Navbar hidden while the full-screen hero
+ * is in view and slides it in at the top as soon as the next section (#tgd-post-hero)
+ * touches the top of the viewport. On all other routes, renders Navbar normally.
+ */
+export function ConditionalNavbar({
+  settings,
+  categories,
+  collections,
+}: {
+  settings: PublicSiteSettings;
+  categories: NavLinkItem[];
+  collections: NavLinkItem[];
+}) {
+  const pathname = usePathname();
+  const prefersReducedMotion = useReducedMotion();
+  const isHome = pathname === "/";
+  const [showOnHome, setShowOnHome] = useState(false);
+
+  useEffect(() => {
+    if (!isHome) {
+      setShowOnHome(false);
+      return;
+    }
+
+    const checkPosition = () => {
+      const target = document.getElementById("tgd-post-hero");
+      if (!target) {
+        setShowOnHome(window.scrollY > window.innerHeight - 10);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      setShowOnHome(rect.top <= 2);
+    };
+
+    checkPosition();
+    window.addEventListener("scroll", checkPosition, { passive: true });
+    window.addEventListener("resize", checkPosition, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", checkPosition);
+      window.removeEventListener("resize", checkPosition);
+    };
+  }, [isHome]);
+
+  if (!isHome) {
+    return (
+      <Navbar
+        settings={settings}
+        categories={categories}
+        collections={collections}
+      />
+    );
+  }
+
+  return (
+    <AnimatePresence>
+      {showOnHome && (
+        <motion.div
+          key="scrolled-home-navbar"
+          initial={prefersReducedMotion ? { opacity: 0 } : { y: "-100%", opacity: 0 }}
+          animate={{ y: "0%", opacity: 1 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { y: "-100%", opacity: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed top-0 inset-x-0 z-40"
+        >
+          <Navbar
+            settings={settings}
+            categories={categories}
+            collections={collections}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

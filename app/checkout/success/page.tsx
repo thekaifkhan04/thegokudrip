@@ -16,14 +16,14 @@ export default async function CheckoutSuccessPage({
 
   return (
     <div className="bg-[var(--theme-bg)] min-h-[65vh] flex items-center justify-center px-4 py-16">
-      <div className="max-w-lg w-full rounded-[20px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 sm:p-10 text-center space-y-5">
+      <div className="max-w-lg w-full rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 sm:p-10 text-center space-y-5">
         <CheckCircle2 className="w-12 h-12 text-[var(--theme-primary)] mx-auto" />
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)]">
           Thank you for shopping with TGD
         </p>
         <h1 className="tgd-display-page">Order Received</h1>
         {orderNumber && (
-          <p className="text-sm font-semibold rounded-[12px] bg-[var(--theme-bg)] border border-[var(--theme-border)] py-3 px-4">
+          <p className="text-sm font-semibold rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] py-3 px-4">
             Order Reference: <span className="text-[var(--theme-primary)]">{orderNumber}</span>
           </p>
         )}

@@ -54,7 +54,7 @@ export function CartDrawer({ settings }: { settings: PublicSiteSettings }) {
                 type="button"
                 onClick={() => setIsCartOpen(false)}
                 aria-label="Close bag"
-                className="p-1.5 rounded-[8px] hover:bg-[var(--theme-surface)] transition-colors"
+                className="p-1.5 rounded-none hover:bg-[var(--theme-surface)] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -69,9 +69,9 @@ export function CartDrawer({ settings }: { settings: PublicSiteSettings }) {
                     ? "Unlocked FREE standard shipping across India."
                     : `Add ${formatINR(remainingForFree)} more for FREE shipping.`}
               </p>
-              <div className="mt-2 h-1.5 w-full rounded-[6px] bg-[var(--theme-border)] overflow-hidden">
+              <div className="mt-2 h-1.5 w-full rounded-none bg-[var(--theme-border)] overflow-hidden">
                 <div
-                  className="h-full rounded-[6px] bg-[var(--theme-primary)] transition-all duration-300"
+                  className="h-full rounded-none bg-[var(--theme-primary)] transition-all duration-300"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -100,7 +100,7 @@ export function CartDrawer({ settings }: { settings: PublicSiteSettings }) {
                     <Link
                       href={`/product/${item.slug}`}
                       onClick={() => setIsCartOpen(false)}
-                      className="relative w-20 h-24 rounded-[12px] bg-[var(--theme-surface)] border border-[var(--theme-border)] flex-shrink-0 overflow-hidden"
+                      className="relative w-20 h-24 rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] flex-shrink-0 overflow-hidden"
                     >
                       {item.image ? (
                         <Image
@@ -127,7 +127,7 @@ export function CartDrawer({ settings }: { settings: PublicSiteSettings }) {
                             type="button"
                             onClick={() => removeFromCart(item.variantId)}
                             aria-label={`Remove ${item.name}`}
-                            className="text-[var(--theme-muted)] hover:text-red-600 p-1 rounded-[6px]"
+                            className="text-[var(--theme-muted)] hover:text-red-600 p-1 rounded-none"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -139,7 +139,7 @@ export function CartDrawer({ settings }: { settings: PublicSiteSettings }) {
                       </div>
 
                       <div className="flex items-center justify-between mt-3">
-                        <div className="inline-flex items-center rounded-[8px] border border-[var(--theme-border)]">
+                        <div className="inline-flex items-center rounded-none border border-[var(--theme-border)]">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.variantId, item.quantity - 1)}

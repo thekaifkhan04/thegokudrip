@@ -76,14 +76,14 @@ export function AdminThemeCustomizer({
           <button
             type="button"
             onClick={() => applyPreset(DEFAULT_THEME_CONFIG)}
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Thunder Blue (Light)
           </button>
           <button
             type="button"
             onClick={() => applyPreset(DARK_THEME_PRESET)}
-            className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
           >
             Midnight Navy (Dark)
           </button>
@@ -91,7 +91,7 @@ export function AdminThemeCustomizer({
             type="button"
             onClick={handlePublish}
             disabled={saving}
-            className="rounded-[10px] bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {saving ? "Publishing..." : "Publish Theme"}
           </button>
@@ -99,24 +99,24 @@ export function AdminThemeCustomizer({
       </div>
 
       {feedback && (
-        <div className="rounded-[12px] bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
           {feedback}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Controls */}
-        <div className="lg:col-span-7 rounded-[18px] bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="lg:col-span-7 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4EAF2] pb-4">
             <div>
               <p className="font-semibold text-sm">Appearance Mode</p>
               <p className="text-[#7D8795]">Switch between light and dark surface defaults.</p>
             </div>
-            <div className="inline-flex rounded-[10px] p-1 bg-[#F5F8FC] border border-[#E4EAF2]">
+            <div className="inline-flex rounded-none p-1 bg-[#F5F8FC] border border-[#E4EAF2]">
               <button
                 type="button"
                 onClick={() => applyPreset(DEFAULT_THEME_CONFIG)}
-                className={`px-3.5 py-1.5 rounded-[8px] font-semibold ${
+                className={`px-3.5 py-1.5 rounded-none font-semibold ${
                   theme.appearance === "light" ? "bg-[#1677FF] text-white" : "text-[#7D8795]"
                 }`}
               >
@@ -125,7 +125,7 @@ export function AdminThemeCustomizer({
               <button
                 type="button"
                 onClick={() => applyPreset(DARK_THEME_PRESET)}
-                className={`px-3.5 py-1.5 rounded-[8px] font-semibold ${
+                className={`px-3.5 py-1.5 rounded-none font-semibold ${
                   theme.appearance === "dark" ? "bg-[#1677FF] text-white" : "text-[#7D8795]"
                 }`}
               >
@@ -145,7 +145,7 @@ export function AdminThemeCustomizer({
                       type="color"
                       value={/^#[0-9a-fA-F]{6}$/.test(val) ? val : "#1677FF"}
                       onChange={(e) => setColor(key, e.target.value)}
-                      className="w-10 h-9 rounded-[8px] border border-[#E4EAF2] cursor-pointer p-0.5 bg-white"
+                      className="w-10 h-9 rounded-none border border-[#E4EAF2] cursor-pointer p-0.5 bg-white"
                     />
                     <input
                       type="text"
@@ -189,7 +189,7 @@ export function AdminThemeCustomizer({
             Live Storefront Preview
           </p>
           <div
-            className="rounded-[18px] border overflow-hidden shadow-lg"
+            className="rounded-none border overflow-hidden shadow-lg"
             style={{
               backgroundColor: theme.backgroundColor,
               color: theme.textColor,
@@ -215,7 +215,7 @@ export function AdminThemeCustomizer({
             {/* Preview Hero Card */}
             <div className="p-4 space-y-4">
               <div
-                className="rounded-[14px] p-5 text-white space-y-2.5"
+                className="rounded-none p-5 text-white space-y-2.5"
                 style={{
                   background:
                     theme.useAccentGradient && theme.accentGradient
@@ -224,7 +224,7 @@ export function AdminThemeCustomizer({
                 }}
               >
                 <span
-                  className="inline-block rounded-[6px] px-2 py-0.5 text-[10px] font-semibold"
+                  className="inline-block rounded-none px-2 py-0.5 text-[10px] font-semibold"
                   style={{ backgroundColor: theme.primaryColor }}
                 >
                   SIGNATURE DROP
@@ -237,7 +237,7 @@ export function AdminThemeCustomizer({
                 </p>
                 <button
                   type="button"
-                  className="rounded-[8px] px-3.5 py-2 text-[11px] font-semibold"
+                  className="rounded-none px-3.5 py-2 text-[11px] font-semibold"
                   style={{
                     backgroundColor: theme.buttonBgColor,
                     color: theme.buttonTextColor,
@@ -249,7 +249,7 @@ export function AdminThemeCustomizer({
 
               {/* Preview Product Card */}
               <div
-                className="rounded-[14px] border p-3.5 flex items-center justify-between gap-3"
+                className="rounded-none border p-3.5 flex items-center justify-between gap-3"
                 style={{
                   backgroundColor: theme.surfaceColor,
                   borderColor: theme.borderColor,
@@ -262,7 +262,7 @@ export function AdminThemeCustomizer({
                   </p>
                 </div>
                 <span
-                  className="rounded-[8px] px-3 py-1.5 text-[11px] font-semibold"
+                  className="rounded-none px-3 py-1.5 text-[11px] font-semibold"
                   style={{
                     backgroundColor: theme.buttonBgColor,
                     color: theme.buttonTextColor,

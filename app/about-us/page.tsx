@@ -50,7 +50,7 @@ export default async function AboutUsPage() {
             </div>
           </div>
 
-          <div className="md:col-span-6 relative aspect-[16/11] rounded-[18px] bg-[#07111F] border border-[var(--theme-border)] overflow-hidden">
+          <div className="md:col-span-6 relative aspect-[16/11] rounded-none bg-[#07111F] border border-[var(--theme-border)] overflow-hidden">
             <Image
               src={settings.campaignImageUrl || "/brand/tgd-world-banner.webp"}
               alt="THE GOKU DRIP Brand Banner"
@@ -62,7 +62,7 @@ export default async function AboutUsPage() {
         </div>
 
         {/* What We Stand For */}
-        <div className="rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 sm:p-8 space-y-5">
+        <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 sm:p-8 space-y-5">
           <h2 className="font-bold text-lg text-[var(--theme-text)]">
             🥇 What We Stand For:
           </h2>
@@ -70,7 +70,7 @@ export default async function AboutUsPage() {
             {STAND_FOR_VALUES.map((value) => (
               <li
                 key={value}
-                className="flex items-center gap-2.5 rounded-[12px] border border-[var(--theme-border)] bg-[var(--theme-bg)] px-4 py-3 text-sm font-semibold text-[var(--theme-text)]"
+                className="flex items-center gap-2.5 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] px-4 py-3 text-sm font-semibold text-[var(--theme-text)]"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--theme-primary)] flex-shrink-0" />
                 <span>{value}</span>
@@ -109,7 +109,7 @@ export default async function AboutUsPage() {
             <Link
               key={item.title}
               href={item.href}
-              className="rounded-[16px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-5 hover:border-[var(--theme-primary)] transition-colors"
+              className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-5 hover:border-[var(--theme-primary)] transition-colors"
             >
               <h3 className="font-bold text-base">{item.title}</h3>
               <p className="text-xs text-[var(--theme-muted)] mt-2 leading-relaxed">{item.desc}</p>
@@ -118,7 +118,7 @@ export default async function AboutUsPage() {
         </div>
 
         {/* Authentic Business Info Block */}
-        <div className="rounded-[18px] bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 sm:p-8 space-y-2 text-sm">
+        <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 sm:p-8 space-y-2 text-sm">
           <h2 className="font-bold text-lg">Brand &amp; Business Information</h2>
           <p>
             <span className="text-[var(--theme-muted)]">Brand Name:</span> {settings.brandName} ({settings.brandIdentity})
