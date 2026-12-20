@@ -122,9 +122,9 @@ export function WardrobeGarment({
         mass: 1.1,
       } as const);
 
-  // All layers scale & swing around the horizontal rail centerline (31px mobile / 36px desktop)
-  // so the hook NEVER detaches from the rod during hover, drag, or selection.
-  const sharedOrigin = "origin-[50%_31px] sm:origin-[50%_36px]";
+  // All layers scale & swing around the horizontal rail centerline (26px mobile / 30px desktop)
+  // so the hook sits snug on the rod and NEVER detaches during hover, drag, or selection.
+  const sharedOrigin = "origin-[50%_26px] sm:origin-[50%_30px]";
   const sharedPhysicsStyle = prefersReducedMotion
     ? undefined
     : {

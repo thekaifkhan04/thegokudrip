@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useReducedMotion, useScroll, useSpring, useTransform, useVelocity } from "motion/react";
 import { useStore } from "@/store/store-context";
 import type { ProductWithRelations, PublicSiteSettings } from "@/lib/services/storefront";
@@ -202,6 +203,27 @@ export function InteractiveWardrobe({
 
         {/* Continuous Horizontal Rack Area */}
         <div className="relative">
+          {products.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrev}
+                aria-label="Previous garment"
+                className="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 z-40 w-10 h-10 rounded-none border border-[#E4EAF2] bg-white/90 backdrop-blur-sm text-[#07111F] flex items-center justify-center hover:bg-[#07111F] hover:text-white hover:border-[#07111F] transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                aria-label="Next garment"
+                className="absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 z-40 w-10 h-10 rounded-none border border-[#E4EAF2] bg-white/90 backdrop-blur-sm text-[#07111F] flex items-center justify-center hover:bg-[#07111F] hover:text-white hover:border-[#07111F] transition-colors"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
           <div
             ref={scrollContainerRef}
             onMouseDown={handleMouseDown}
