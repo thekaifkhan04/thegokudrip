@@ -1,8 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Image from "next/image";
-import { motion } from "motion/react";
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
 import type { GarmentType } from "@prisma/client";
 import { WardrobeHanger } from "./WardrobeHanger";
 import type { RenderedHangerSprites } from "./wardrobe3d";
@@ -13,6 +20,8 @@ interface WardrobeGarmentProps {
   sprites?: RenderedHangerSprites | null;
   isActive: boolean;
   isHovered: boolean;
+  pendulumAngle?: MotionValue<number>;
+  pendulumRotateY?: MotionValue<number>;
   onSelect: () => void;
   onHoverChange: (hovered: boolean) => void;
   buttonRef?: (el: HTMLButtonElement | null) => void;
@@ -61,10 +70,36 @@ export function WardrobeGarment({
   sprites,
   isActive,
   isHovered,
+  pendulumAngle,
+  pendulumRotateY,
   onSelect,
   onHoverChange,
   buttonRef,
 }: WardrobeGarmentProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const nudgeTimerRef = useRef<number | null>(null);
+  const nudgeTarget = useMotionValue(0);
+  const nudgeSpring = useSpring(nudgeTarget, {
+    stiffness: 185,
+    damping: 11,
+    mass: 1.15,
+  });
+
+  const combinedRotate = useTransform(() => {
+    if (prefersReducedMotion) return 0;
+    return (pendulumAngle?.get() ?? 0) + nudgeSpring.get();
+  });
+
+  const triggerNudge = (angle: number, settleMs = 150) => {
+    if (prefersReducedMotion) return;
+    if (nudgeTimerRef.current) {
+      window.clearTimeout(nudgeTimerRef.current);
+    }
+    nudgeTarget.set(angle);
+    nudgeTimerRef.current = window.setTimeout(() => {
+      nudgeTarget.set(0);
+    }, settleMs);
+  };
   const imageSrc =
     product.wardrobeImageUrl ||
     product.images.find((i) => i.isPrimary)?.url ||
@@ -78,18 +113,34 @@ export function WardrobeGarment({
   );
 
   const motionScale = isActive ? 1.08 : isHovered ? 1.035 : 0.94;
-  const transition = {
-    duration: isHovered && !isActive ? 0.24 : 0.48,
-    ease: [0.22, 1, 0.36, 1] as const,
-  };
+  const transition = prefersReducedMotion
+    ? { duration: 0 }
+    : ({
+        type: "spring",
+        stiffness: 240,
+        damping: 19,
+        mass: 1.1,
+      } as const);
 
-  // All layers scale around the horizontal rail centerline (31px mobile / 36px desktop)
-  // so the hook NEVER detaches from the rod during hover or selection.
+  // All layers scale & swing around the horizontal rail centerline (31px mobile / 36px desktop)
+  // so the hook NEVER detaches from the rod during hover, drag, or selection.
   const sharedOrigin = "origin-[50%_31px] sm:origin-[50%_36px]";
+  const sharedPhysicsStyle = prefersReducedMotion
+    ? undefined
+    : {
+        rotate: combinedRotate,
+        rotateY: pendulumRotateY ?? 0,
+        transformPerspective: 900,
+      };
 
   return (
     <div
-      onMouseEnter={() => onHoverChange(true)}
+      onMouseEnter={(e) => {
+        onHoverChange(true);
+        const rect = e.currentTarget.getBoundingClientRect();
+        const fromLeft = e.clientX < rect.left + rect.width / 2;
+        triggerNudge(fromLeft ? 3.2 : -3.2, 160);
+      }}
       onMouseLeave={() => onHoverChange(false)}
       className="relative flex-shrink-0 snap-center flex flex-col items-center px-1 sm:px-2 select-none"
     >
@@ -98,9 +149,10 @@ export function WardrobeGarment({
         {/* LAYER 3 (z-10): Back of hook + 3D hanger shoulders/bar BEHIND rail and BEHIND garment */}
         <div className="pointer-events-none absolute top-0 inset-x-0 flex justify-center z-[10]">
           <motion.div
+            style={sharedPhysicsStyle}
             animate={{ scale: motionScale }}
             transition={transition}
-            className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] ${sharedOrigin}`}
+            className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] will-change-transform ${sharedOrigin}`}
           >
             <WardrobeHanger
               layer="back"
@@ -116,12 +168,16 @@ export function WardrobeGarment({
         <motion.button
           ref={buttonRef}
           type="button"
-          onClick={onSelect}
+          onClick={() => {
+            triggerNudge(isActive ? -1.8 : 2.2, 140);
+            onSelect();
+          }}
           aria-pressed={isActive}
           aria-label={`Select ${product.name}`}
+          style={sharedPhysicsStyle}
           animate={{ scale: motionScale }}
           transition={transition}
-          className={`relative z-[20] w-full flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--theme-surface)] cursor-pointer ${sharedOrigin}`}
+          className={`relative z-[20] w-full flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--theme-surface)] cursor-pointer will-change-transform ${sharedOrigin}`}
         >
           <div
             className={`relative ${metrics.boxClass} transition-[filter] duration-300 mt-[var(--m-top)] sm:mt-[var(--d-top)]`}
@@ -153,9 +209,10 @@ export function WardrobeGarment({
         {/* LAYER 5 (z-30): Visible 3D chrome hook wrapping OVER the rail + collar ferrule + trouser clips */}
         <div className="pointer-events-none absolute top-0 inset-x-0 flex justify-center z-[30]">
           <motion.div
+            style={sharedPhysicsStyle}
             animate={{ scale: motionScale }}
             transition={transition}
-            className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] ${sharedOrigin}`}
+            className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] will-change-transform ${sharedOrigin}`}
           >
             <WardrobeHanger
               layer="front"

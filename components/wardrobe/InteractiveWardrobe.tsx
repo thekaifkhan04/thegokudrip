@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion, useScroll, useSpring, useTransform, useVelocity } from "motion/react";
 import { useStore } from "@/store/store-context";
 import type { ProductWithRelations, PublicSiteSettings } from "@/lib/services/storefront";
 import { WardrobeRail } from "./WardrobeRail";
@@ -19,9 +20,21 @@ export function InteractiveWardrobe({
   products: ProductWithRelations[];
   settings: PublicSiteSettings;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const { addToCart, notify } = useStore();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  // Rack scroll-velocity pendulum physics (60fps MotionValues, zero re-renders)
+  const { scrollX } = useScroll({ container: scrollContainerRef });
+  const scrollVelocity = useVelocity(scrollX);
+  const rawPendulumTilt = useTransform(scrollVelocity, [-1800, 0, 1800], [7.5, 0, -7.5]);
+  const pendulumAngle = useSpring(rawPendulumTilt, {
+    stiffness: 155,
+    damping: 13,
+    mass: 1.25,
+  });
+  const pendulumRotateY = useTransform(pendulumAngle, [-7.5, 0, 7.5], [-4, 0, 4]);
 
   const dragState = useRef<{
     isDown: boolean;
@@ -213,6 +226,8 @@ export function InteractiveWardrobe({
                     sprites={sprites}
                     isActive={isActive}
                     isHovered={product.id === hoveredId}
+                    pendulumAngle={prefersReducedMotion ? undefined : pendulumAngle}
+                    pendulumRotateY={prefersReducedMotion ? undefined : pendulumRotateY}
                     buttonRef={(el) => {
                       itemRefs.current[product.id] = el;
                     }}
