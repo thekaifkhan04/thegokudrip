@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Minus, Plus, ShoppingBag, Tag, Trash2 } from "lucide-react";
+import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2 } from "lucide-react";
 import { useStore } from "@/store/store-context";
 import { formatINR } from "@/lib/utils/format";
 import { isValidObjectId } from "@/lib/utils/object-id";
@@ -148,29 +148,54 @@ export default function CartPage() {
     fetchServerQuote(cleaned);
   };
 
+  const totalItems = cart.reduce((a, b) => a + b.quantity, 0);
+
   return (
-    <div className="bg-[var(--theme-bg)] min-h-[65vh]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12">
-        {cart.length === 0 ? (
-          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
-            <ShoppingBag className="w-10 h-10 text-[var(--theme-muted)] mx-auto" />
-            <h2 className="font-bold text-2xl">Your cart is empty</h2>
-            <p className="text-sm text-[var(--theme-muted)]">
-              Add oversized tees, compression tops, or trousers from our catalog to get started.
+    <div className="bg-white text-[#07111F] min-h-[70vh]">
+      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-10">
+        {/* Editorial Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E4EAF2]">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+              Bag · {totalItems} {totalItems === 1 ? "Piece" : "Pieces"}
             </p>
-            <Link href="/shop" className="inline-block tgd-btn-primary px-7 py-3.5 text-xs">
-              Continue Shopping
+            <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em]">
+              Shopping Bag
+            </h1>
+          </div>
+          <Link
+            href="/shop"
+            className="text-xs font-bold uppercase tracking-[0.14em] text-[#07111F] hover:opacity-65 transition-opacity"
+          >
+            Continue Shopping →
+          </Link>
+        </div>
+
+        {cart.length === 0 ? (
+          <div className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC]/60 p-12 text-center space-y-4">
+            <ShoppingBag className="w-8 h-8 text-[#7D8795] mx-auto" />
+            <h2 className="font-display font-bold text-lg uppercase tracking-[0.04em]">
+              Your Bag Is Empty
+            </h2>
+            <p className="text-sm text-[#7D8795] max-w-md mx-auto">
+              Add oversized tees, compression tops, or utility trousers from our catalog to get started.
+            </p>
+            <Link
+              href="/shop"
+              className="inline-block rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-7 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+            >
+              Explore Drops
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
             {/* Cart Items */}
-            <div className="lg:col-span-8 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] divide-y divide-[var(--theme-border)] px-5 sm:px-6">
+            <div className="lg:col-span-8 border-y border-[#E4EAF2] divide-y divide-[#E4EAF2]">
               {cart.map((item) => (
-                <div key={item.variantId} className="py-5 flex gap-4 sm:gap-6 items-center">
+                <div key={item.variantId} className="py-6 flex gap-4 sm:gap-6 items-center">
                   <Link
                     href={`/product/${item.slug}`}
-                    className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] flex-shrink-0 overflow-hidden"
+                    className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-none bg-[#F4F4F5] flex-shrink-0 overflow-hidden"
                   >
                     {item.image && (
                       <Image
@@ -186,39 +211,42 @@ export default function CartPage() {
                   <div className="flex-1 min-w-0">
                     <Link
                       href={`/product/${item.slug}`}
-                      className="font-semibold text-sm sm:text-base hover:text-[var(--theme-primary)]"
+                      className="font-medium text-sm sm:text-base text-[#07111F] hover:opacity-65 transition-opacity"
                     >
                       {item.name}
                     </Link>
-                    <p className="text-xs text-[var(--theme-muted)] mt-1">
-                      Size: <span className="text-[var(--theme-text)] font-medium">{item.size}</span> ·{" "}
-                      Color: <span className="text-[var(--theme-text)] font-medium">{item.color}</span>
+                    <p className="text-[11px] uppercase tracking-[0.1em] text-[#7D8795] mt-1.5">
+                      {item.size} · {item.color}
                     </p>
-                    <p className="font-bold text-sm mt-2">{formatINR(item.price)}</p>
+                    <p className="font-semibold text-sm mt-2 tabular-nums">
+                      {formatINR(item.price)}
+                    </p>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row items-end sm:items-center gap-3 sm:gap-4">
-                    <div className="inline-flex items-center rounded-none border border-[var(--theme-border)]">
+                  <div className="flex flex-col sm:flex-row items-end sm:items-center gap-3 sm:gap-5">
+                    <div className="inline-flex items-center rounded-none border border-[#E4EAF2]">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
                         aria-label="Decrease quantity"
-                        className="w-8 h-8 flex items-center justify-center hover:bg-[var(--theme-surface)]"
+                        className="w-8 h-9 flex items-center justify-center hover:bg-[#F5F8FC] transition-colors cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="w-9 text-center text-xs font-semibold tabular-nums">{item.quantity}</span>
+                      <span className="w-9 text-center text-xs font-bold tabular-nums">
+                        {item.quantity}
+                      </span>
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
                         aria-label="Increase quantity"
-                        className="w-8 h-8 flex items-center justify-center hover:bg-[var(--theme-surface)]"
+                        className="w-8 h-9 flex items-center justify-center hover:bg-[#F5F8FC] transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <p className="font-bold text-base w-24 text-right">
+                    <p className="font-bold text-sm sm:text-base w-24 text-right tabular-nums">
                       {formatINR(item.price * item.quantity)}
                     </p>
 
@@ -226,7 +254,7 @@ export default function CartPage() {
                       type="button"
                       onClick={() => removeFromCart(item.variantId)}
                       aria-label={`Remove ${item.name}`}
-                      className="text-[var(--theme-muted)] hover:text-red-600 p-1.5 rounded-none"
+                      className="text-[#7D8795] hover:text-red-600 p-1.5 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -236,22 +264,27 @@ export default function CartPage() {
             </div>
 
             {/* Order Summary */}
-            <div className="lg:col-span-4">
-              <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 space-y-5">
-                <h2 className="font-bold text-lg">Order Summary</h2>
+            <div className="lg:col-span-4 lg:sticky lg:top-24">
+              <div className="rounded-none bg-[#F5F8FC]/60 border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-6 sm:p-7 space-y-5">
+                <h2 className="font-display font-bold text-sm uppercase tracking-[0.06em]">
+                  Order Summary
+                </h2>
 
                 <form onSubmit={handleApplyCoupon} className="flex gap-2">
                   <div className="relative flex-1">
-                    <Tag className="w-4 h-4 text-[var(--theme-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Tag className="w-3.5 h-3.5 text-[#7D8795] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                       placeholder="Coupon code"
-                      className="tgd-input w-full pl-9 pr-3 py-2.5 text-xs uppercase font-semibold"
+                      className="h-10 w-full pl-9 pr-3 bg-white border border-[#E4EAF2] focus:border-[#07111F] focus:outline-none text-xs uppercase font-semibold rounded-none"
                     />
                   </div>
-                  <button type="submit" className="tgd-btn-secondary px-4 text-xs">
+                  <button
+                    type="submit"
+                    className="h-10 px-4 border border-[#E4EAF2] bg-white hover:border-[#07111F] text-[11px] font-bold uppercase tracking-[0.12em] rounded-none transition-colors cursor-pointer"
+                  >
                     Apply
                   </button>
                 </form>
@@ -259,23 +292,23 @@ export default function CartPage() {
                 {quote?.couponMessage && (
                   <p className="text-xs font-semibold text-emerald-700">{quote.couponMessage}</p>
                 )}
-                {quoteError && <p className="text-xs text-[var(--theme-primary)]">{quoteError}</p>}
+                {quoteError && <p className="text-xs text-[#7D8795]">{quoteError}</p>}
 
-                <div className="space-y-2.5 text-sm border-t border-[var(--theme-border)] pt-4">
+                <div className="space-y-3 text-xs sm:text-sm border-t border-[#E4EAF2] pt-4">
                   <div className="flex justify-between">
-                    <span className="text-[var(--theme-muted)]">Subtotal</span>
-                    <span className="font-semibold">
+                    <span className="text-[#7D8795]">Subtotal</span>
+                    <span className="font-semibold tabular-nums">
                       {formatINR(quote?.subtotal ?? cartSubtotal)}
                     </span>
                   </div>
                   {quote && quote.discountAmount > 0 && (
                     <div className="flex justify-between text-emerald-700">
                       <span>Discount ({quote.couponCode})</span>
-                      <span>-{formatINR(quote.discountAmount)}</span>
+                      <span className="tabular-nums">-{formatINR(quote.discountAmount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-[var(--theme-muted)]">Shipping</span>
+                    <span className="text-[#7D8795]">Shipping</span>
                     <span className="font-semibold">
                       {quote
                         ? quote.shippingCharge === 0
@@ -286,13 +319,13 @@ export default function CartPage() {
                   </div>
                   {quote && quote.taxAmount > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-[var(--theme-muted)]">Estimated Tax</span>
-                      <span>{formatINR(quote.taxAmount)}</span>
+                      <span className="text-[#7D8795]">Estimated Tax</span>
+                      <span className="tabular-nums">{formatINR(quote.taxAmount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between border-t border-[var(--theme-border)] pt-3 text-base font-bold">
+                  <div className="flex justify-between border-t border-[#E4EAF2] pt-3 text-base font-bold">
                     <span>Total</span>
-                    <span>
+                    <span className="tabular-nums">
                       {loadingQuote || isReconcilingCart
                         ? "Calculating..."
                         : formatINR(quote?.totalAmount ?? cartSubtotal)}
@@ -302,9 +335,9 @@ export default function CartPage() {
 
                 <Link
                   href="/checkout"
-                  className="block w-full tgd-btn-primary py-3.5 text-center text-sm"
+                  className="w-full h-12 rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
                 >
-                  Proceed to Checkout
+                  Proceed to Checkout <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>

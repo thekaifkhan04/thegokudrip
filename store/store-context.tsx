@@ -345,16 +345,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         {/* Toast Stack */}
         <div
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"
+          className="fixed bottom-5 left-5 z-[60] flex flex-col gap-2 pointer-events-none max-w-sm"
         >
           {toasts.map((t) => (
             <div
               key={t.id}
-              className={`pointer-events-auto px-4 py-3 text-xs font-medium tracking-wide rounded-[12px] shadow-xl border ${
+              className={`pointer-events-auto px-4 py-3 text-xs font-medium tracking-wide rounded-none shadow-2xl border ${
                 t.tone === "error"
-                  ? "bg-[#171B23] text-white border-red-500/70"
+                  ? "bg-black text-white border-red-500/80 border-l-2 border-l-red-500"
                   : t.tone === "success"
-                    ? "bg-[#07111F] text-white border-[var(--theme-primary)]"
+                    ? "bg-[#07111F] text-white border-white/20 border-l-2 border-l-white"
                     : "bg-[#07111F] text-white border-white/15"
               }`}
             >

@@ -28,25 +28,32 @@ export function PolicyDocumentView({
   }
 
   return (
-    <div className="bg-[var(--theme-bg)]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 py-12 space-y-8">
-        <h1 className="tgd-display-page text-[var(--theme-text)]">
-          {policy.title}
-        </h1>
+    <div className="bg-white text-[#07111F]">
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 lg:px-10 py-12 sm:py-16 space-y-10">
+        <div className="pb-6 border-b border-[#E4EAF2]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+            Legal &amp; Policy
+          </p>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em] text-[#07111F]">
+            {policy.title}
+          </h1>
+        </div>
         {policy.sections.map((section, idx) => (
           <section
             key={idx}
-            className="space-y-2 border-b border-[var(--theme-border)] pb-6 last:border-b-0"
+            className="space-y-2.5 border-b border-[#E4EAF2] pb-6 last:border-b-0"
           >
-            <h2 className="font-bold text-xl">{section.heading}</h2>
-            <p className="text-sm sm:text-base text-[var(--theme-muted)] leading-relaxed whitespace-pre-line">
+            <h2 className="font-bold text-lg text-[#07111F]">{section.heading}</h2>
+            <p className="text-sm sm:text-[15px] text-[#7D8795] leading-relaxed whitespace-pre-line">
               {interpolatePolicyText(section.body, settings)}
             </p>
           </section>
         ))}
 
-        <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-6 text-xs text-[var(--theme-muted)] space-y-2">
-          <p className="font-semibold text-[var(--theme-text)]">Merchant &amp; Support Details</p>
+        <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-6 text-xs text-[#7D8795] space-y-2">
+          <p className="font-bold uppercase tracking-[0.12em] text-[#07111F]">
+            Merchant &amp; Support Details
+          </p>
           <p>
             Brand: {settings.brandName} ({settings.brandIdentity})
             {settings.legalBusinessName ? ` · Legal Entity: ${settings.legalBusinessName}` : ""}
@@ -57,12 +64,12 @@ export function PolicyDocumentView({
             {settings.officialEmail ? (
               <a
                 href={`mailto:${settings.officialEmail}`}
-                className="underline text-[var(--theme-primary)]"
+                className="underline text-[#07111F]"
               >
                 {settings.officialEmail}
               </a>
             ) : (
-              <Link href="/contact-us" className="underline text-[var(--theme-primary)]">
+              <Link href="/contact-us" className="underline text-[#07111F]">
                 Contact Us Form
               </Link>
             )}

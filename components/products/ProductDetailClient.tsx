@@ -6,16 +6,15 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ArrowRight,
   CheckCircle2,
-  Info,
   Maximize2,
   Minus,
   Plus,
   RefreshCw,
   Ruler,
-  Shirt,
+  ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Star,
   Truck,
   X,
@@ -49,7 +48,10 @@ export function ProductDetailClient({
 }) {
   const router = useRouter();
   const {
+    cart,
+    setIsCartOpen,
     addToCart,
+    updateQuantity,
     recordRecentlyViewed,
     recentlyViewed,
     notify,
@@ -117,8 +119,8 @@ export function ProductDetailClient({
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [activeInfoTab, setActiveInfoTab] = useState<
-    "size" | "care" | "reviews" | "about" | "shipping" | "returns"
-  >("size");
+    "details" | "care" | "size" | "shipping" | "reviews" | null
+  >("details");
 
   const [reviews, setReviews] = useState<ReviewItem[]>(initialReviews);
   const [revName, setRevName] = useState("");
@@ -223,171 +225,230 @@ export function ProductDetailClient({
     }
   };
 
-  const infoTabs: {
-    id: "size" | "care" | "reviews" | "about" | "shipping" | "returns";
-    label: string;
-    icon: React.ReactNode;
-  }[] = [
-    { id: "size", label: "Size & Fit", icon: <Shirt className="w-3.5 h-3.5 flex-shrink-0" /> },
-    { id: "care", label: "Fabric & Care", icon: <Sparkles className="w-3.5 h-3.5 flex-shrink-0" /> },
-    { id: "reviews", label: `Reviews (${reviews.length})`, icon: <Star className="w-3.5 h-3.5 flex-shrink-0" /> },
-    { id: "about", label: "About", icon: <Info className="w-3.5 h-3.5 flex-shrink-0" /> },
-    { id: "shipping", label: "Shipping", icon: <Truck className="w-3.5 h-3.5 flex-shrink-0" /> },
-    { id: "returns", label: "Returns", icon: <RefreshCw className="w-3.5 h-3.5 flex-shrink-0" /> },
-  ];
+  const avgRating =
+    reviews.length > 0
+      ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
+      : 5;
 
   return (
-    <div className="bg-[var(--theme-bg)]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-10 lg:py-12">
+    <div className="bg-white text-[#07111F]">
+      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-6 sm:py-10 lg:py-12">
         {/* Breadcrumb */}
-        <nav aria-label="Breadcrumb" className="text-xs text-[var(--theme-muted)] mb-3.5 sm:mb-6 flex flex-wrap gap-2">
-          <Link href="/" className="hover:text-[var(--theme-primary)]">
+        <nav aria-label="Breadcrumb" className="text-[11px] uppercase tracking-[0.12em] text-[#7D8795] mb-5 sm:mb-8 flex flex-wrap gap-2">
+          <Link href="/" className="hover:text-[#07111F] transition-colors">
             Home
           </Link>
           <span>/</span>
-          <Link href={`/shop?category=${product.category.slug}`} className="hover:text-[var(--theme-primary)]">
+          <Link href={`/shop?category=${product.category.slug}`} className="hover:text-[#07111F] transition-colors">
             {product.category.name}
           </Link>
           <span>/</span>
-          <span className="text-[var(--theme-text)] font-medium">{product.name}</span>
+          <span className="text-[#07111F] font-semibold">{product.name}</span>
         </nav>
 
         {/* Main 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-12">
-          {/* LEFT: Gallery + Zoom + Lightbox */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
+          {/* LEFT: Editorial Stacked Gallery (Desktop) + Carousel (Mobile) */}
           <div className="lg:col-span-7 space-y-3">
-            <div className="relative aspect-square sm:aspect-[4/5] rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] overflow-hidden group flex items-center justify-center">
-              <Image
-                src={images[activeImgIdx]?.url ?? images[0].url}
-                alt={images[activeImgIdx]?.alt ?? product.name}
-                fill
-                preload
-                sizes="(max-width: 1024px) 100vw, 55vw"
-                className={`${
-                  images[activeImgIdx]?.isCutout
-                    ? "object-contain p-8 sm:p-12 drop-shadow-[0_28px_32px_rgba(7,17,31,0.16)]"
-                    : "object-cover"
-                } transition-transform duration-500 group-hover:scale-105 cursor-zoom-in`}
-                onClick={() => setLightboxOpen(true)}
-              />
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                aria-label="Open full-screen viewer"
-                className="absolute bottom-4 right-4 rounded-none bg-white/95 border border-[#E4EAF2] p-2.5 text-[#171B23] hover:bg-[#1677FF] hover:text-white hover:border-[#1677FF] transition-colors"
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
+            {/* Mobile Single Viewer */}
+            <div className="lg:hidden space-y-3">
+              <div className="relative aspect-[4/5] rounded-none bg-[#F5F8FC] overflow-hidden group flex items-center justify-center">
+                <Image
+                  src={images[activeImgIdx]?.url ?? images[0].url}
+                  alt={images[activeImgIdx]?.alt ?? product.name}
+                  fill
+                  preload
+                  sizes="100vw"
+                  className={`${
+                    images[activeImgIdx]?.isCutout
+                      ? "object-contain p-8 drop-shadow-[0_28px_32px_rgba(7,17,31,0.16)]"
+                      : "object-cover"
+                  } cursor-zoom-in`}
+                  onClick={() => setLightboxOpen(true)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label="Open full-screen viewer"
+                  className="absolute bottom-3 right-3 rounded-none bg-white/95 p-2.5 text-[#07111F]"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              </div>
+              {images.length > 1 && (
+                <div className="flex gap-2.5 overflow-x-auto no-scrollbar">
+                  {images.map((img, idx) => (
+                    <button
+                      key={img.id}
+                      type="button"
+                      onClick={() => setActiveImgIdx(idx)}
+                      className={`relative w-16 h-20 rounded-none bg-[#F5F8FC] border flex-shrink-0 overflow-hidden ${
+                        idx === activeImgIdx ? "border-[#07111F]" : "border-[#E4EAF2]"
+                      }`}
+                    >
+                      <Image
+                        src={img.url}
+                        alt={img.alt || product.name}
+                        fill
+                        sizes="64px"
+                        className={img.isCutout ? "object-contain p-1.5" : "object-cover"}
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {images.length > 1 && (
-              <div className="flex gap-3 overflow-x-auto no-scrollbar">
-                {images.map((img, idx) => (
-                  <button
-                    key={img.id}
-                    type="button"
-                    onClick={() => setActiveImgIdx(idx)}
-                    className={`relative w-20 h-24 rounded-none bg-[var(--theme-surface)] border flex-shrink-0 overflow-hidden transition-colors ${
-                      idx === activeImgIdx
-                        ? "border-[var(--theme-primary)] ring-2 ring-[var(--theme-primary)]/25"
-                        : "border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
-                    }`}
-                  >
-                    <Image
-                      src={img.url}
-                      alt={img.alt || product.name}
-                      fill
-                      sizes="80px"
-                      className={img.isCutout ? "object-contain p-1.5" : "object-cover"}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Desktop Stacked Editorial Gallery (activeImgIdx always leads as col-span-2 hero) */}
+            <div className="hidden lg:grid grid-cols-2 gap-3">
+              {[
+                { img: images[activeImgIdx] ?? images[0], origIdx: activeImgIdx },
+                ...images
+                  .map((img, origIdx) => ({ img, origIdx }))
+                  .filter(({ origIdx }) => origIdx !== activeImgIdx),
+              ].map(({ img, origIdx }, displayIdx) => (
+                <button
+                  key={`${img.id}-${origIdx}`}
+                  type="button"
+                  onClick={() => {
+                    setActiveImgIdx(origIdx);
+                    setLightboxOpen(true);
+                  }}
+                  className={`relative rounded-none bg-[#F5F8FC] overflow-hidden group cursor-zoom-in ${
+                    displayIdx === 0 ? "col-span-2 aspect-[4/4.2]" : "aspect-[4/5]"
+                  }`}
+                >
+                  <Image
+                    src={img.url}
+                    alt={img.alt || product.name}
+                    fill
+                    preload={displayIdx === 0}
+                    sizes={displayIdx === 0 ? "58vw" : "29vw"}
+                    className={`${
+                      img.isCutout
+                        ? "object-contain p-10 drop-shadow-[0_28px_32px_rgba(7,17,31,0.14)]"
+                        : "object-cover"
+                    } transition-transform duration-500 group-hover:scale-[1.03]`}
+                  />
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* RIGHT: Clean Purchase Area */}
-          <div className="lg:col-span-5 space-y-4 sm:space-y-5">
-            <div>
-              <h1 className="tgd-display-page text-[var(--theme-text)]">
+          {/* RIGHT: Sticky Minimal Purchase Panel */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+            {/* Rating + Title + Price */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-0.5 text-[#07111F]">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`w-3.5 h-3.5 ${
+                        i < Math.round(avgRating) ? "fill-[#07111F]" : "opacity-25"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-xs text-[#7D8795]">
+                  ({reviews.length} {reviews.length === 1 ? "review" : "reviews"})
+                </span>
+              </div>
+
+              <h1 className="font-display font-bold text-xl sm:text-2xl lg:text-[26px] uppercase tracking-[0.03em] leading-[1.1] text-[#07111F]">
                 {product.name}
               </h1>
 
-              <div className="flex flex-wrap items-baseline gap-2.5 mt-2">
-                <span className="font-bold text-2xl sm:text-3xl text-[var(--theme-text)]">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="font-bold text-2xl text-[#07111F] tabular-nums">
                   {formatINR(displayPrice)}
                 </span>
                 {product.compareAtPrice && product.compareAtPrice > displayPrice && (
-                  <span className="text-base text-[var(--theme-muted)] line-through">
+                  <span className="text-sm text-[#7D8795] line-through tabular-nums">
                     {formatINR(product.compareAtPrice)}
                   </span>
                 )}
                 {discount > 0 && (
-                  <span className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-primary)] text-xs font-semibold px-2.5 py-0.5">
-                    {discount}% Off
+                  <span className="rounded-none bg-[#07111F] text-white text-[10px] font-bold uppercase tracking-[0.12em] px-2 py-0.5">
+                    -{discount}%
                   </span>
                 )}
               </div>
+
+              {(product.shortDescription || product.description) && (
+                <p className="text-xs sm:text-[13px] text-[#7D8795] leading-relaxed line-clamp-3 pt-1">
+                  {product.shortDescription || product.description}
+                </p>
+              )}
             </div>
 
-            {/* Color Selection */}
+            {/* Circular Color Swatches */}
             {distinctColors.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-[var(--theme-text)] mr-1">
-                  Color: <span className="font-normal text-[var(--theme-muted)]">{selectedColor}</span>
-                </span>
-                {distinctColors.map(([colorName, hex]) => (
-                  <button
-                    key={colorName}
-                    type="button"
-                    onClick={() => {
-                      setSelectedColor(colorName);
-                      setSelectedVariantId("");
-                      const needle = colorName.toLowerCase();
-                      const matchIdx = images.findIndex((img) => {
-                        const alt = (img.alt || "").toLowerCase();
-                        const url = img.url.toLowerCase();
-                        if (alt.includes(needle)) return true;
-                        const words = needle.split(/\s+/).filter((w) => w.length >= 3);
-                        return words.some((w) => alt.includes(w) || url.includes(w));
-                      });
-                      if (matchIdx !== -1) {
-                        setActiveImgIdx(matchIdx);
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-none border text-xs font-medium transition-colors cursor-pointer ${
-                      selectedColor === colorName
-                        ? "border-[var(--theme-primary)] bg-[var(--theme-surface)] font-semibold"
-                        : "border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
-                    }`}
-                  >
-                    {hex && (
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/20 flex-shrink-0"
-                        style={{ backgroundColor: hex }}
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  Color: <span className="font-normal text-[#7D8795]">{selectedColor}</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {distinctColors.map(([colorName, hex]) => {
+                    const active = selectedColor === colorName;
+                    return (
+                      <button
+                        key={colorName}
+                        type="button"
+                        title={colorName}
+                        aria-label={`Color ${colorName}`}
+                        onClick={() => {
+                          const prevSize = selectedVariant?.size;
+                          setSelectedColor(colorName);
+                          const nextColorVariants = activeVariants.filter(
+                            (v) => v.color === colorName
+                          );
+                          const matchingSize = prevSize
+                            ? nextColorVariants.find(
+                                (v) => v.size === prevSize && v.stock > 0
+                              )
+                            : null;
+                          setSelectedVariantId(matchingSize?.id ?? "");
+                          const needle = colorName.toLowerCase();
+                          const matchIdx = images.findIndex((img) => {
+                            const alt = (img.alt || "").toLowerCase();
+                            const url = img.url.toLowerCase();
+                            if (alt.includes(needle) || url.includes(needle)) return true;
+                            const words = needle.split(/\s+/).filter((w) => w.length >= 3);
+                            return words.some((w) => alt.includes(w) || url.includes(w));
+                          });
+                          if (matchIdx !== -1) {
+                            setActiveImgIdx(matchIdx);
+                          }
+                        }}
+                        className={`w-7 h-7 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
+                          active
+                            ? "ring-2 ring-[#07111F] ring-offset-2 border-black/20"
+                            : "border-black/20 hover:scale-105"
+                        }`}
+                        style={{ backgroundColor: hex || "#07111F" }}
                       />
-                    )}
-                    <span>{colorName}</span>
-                  </button>
-                ))}
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {/* Size Selection */}
-            <div id="size-guide">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-[var(--theme-text)]">
-                  Select Size <span className="text-[var(--theme-primary)]">*</span>
+            <div id="size-guide" className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  Size
                   {selectedVariant && (
-                    <span className="ml-2 font-normal text-emerald-600">
-                      ({selectedVariant.stock} in stock)
+                    <span className="ml-2 font-normal text-[#7D8795]">
+                      · {selectedVariant.stock} in stock
                     </span>
                   )}
                 </span>
                 <button
                   type="button"
                   onClick={() => setSizeGuideOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--theme-primary)] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7D8795] hover:text-[#07111F] transition-colors cursor-pointer"
                 >
                   <Ruler className="w-3.5 h-3.5" /> Size Guide
                 </button>
@@ -408,12 +469,12 @@ export function ProductDetailClient({
                         setSizeError(false);
                         setQuantity(1);
                       }}
-                      className={`min-w-[48px] sm:min-w-[52px] h-10 sm:h-11 px-3 sm:px-3.5 rounded-none text-xs font-semibold border transition-colors ${
+                      className={`min-w-[48px] h-10 px-3.5 rounded-none text-xs font-bold uppercase tracking-[0.08em] border transition-colors cursor-pointer ${
                         out
-                          ? "border-[var(--theme-border)] text-[var(--theme-muted)] line-through opacity-50 cursor-not-allowed"
+                          ? "border-[#E4EAF2] text-[#7D8795] line-through opacity-45 cursor-not-allowed"
                           : active
                             ? "bg-[#07111F] text-white border-[#07111F]"
-                            : "bg-[var(--theme-bg)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
+                            : "bg-white text-[#07111F] border-[#E4EAF2] hover:border-[#07111F]"
                       }`}
                     >
                       {variant.size}
@@ -423,326 +484,453 @@ export function ProductDetailClient({
               </div>
 
               {sizeError && (
-                <p className="text-xs font-medium text-red-600 mt-2">
+                <p className="text-xs font-medium text-red-600">
                   Please choose a size before adding this garment to your bag.
                 </p>
               )}
             </div>
 
             {/* Quantity + Primary CTAs */}
-            <div className="space-y-2.5 pt-0.5">
-              <div className="flex items-stretch gap-2.5">
-                <div className="inline-flex items-center rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] h-11 sm:h-12 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    aria-label="Decrease quantity"
-                    className="w-10 sm:w-11 h-full flex items-center justify-center rounded-l-[10px] hover:bg-[var(--theme-surface)]"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="w-9 sm:w-10 text-center text-sm font-semibold tabular-nums">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setQuantity((q) => Math.min(selectedVariant?.stock ?? 10, q + 1))
-                    }
-                    aria-label="Increase quantity"
-                    className="w-10 sm:w-11 h-full flex items-center justify-center rounded-r-[10px] hover:bg-[var(--theme-surface)]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            {(() => {
+              const productCartItems = cart.filter((c) => c.productId === product.id);
+              const selectedInBag = selectedVariant
+                ? cart.find((c) => c.variantId === selectedVariant.id)
+                : undefined;
 
-                <button
-                  type="button"
-                  onClick={() => handleAddAction(false)}
-                  className="tgd-btn-secondary flex-1 h-11 sm:h-12 px-5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap border-[var(--theme-text)]/20"
-                >
-                  <ShoppingBag className="w-4 h-4 flex-shrink-0" /> Add to Bag
-                </button>
-              </div>
+              return (
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-stretch gap-2.5">
+                    <div className="inline-flex items-center rounded-none border border-[#E4EAF2] bg-white h-12 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedInBag) {
+                            updateQuantity(
+                              selectedInBag.variantId,
+                              selectedInBag.quantity - 1
+                            );
+                          } else {
+                            setQuantity((q) => Math.max(1, q - 1));
+                          }
+                        }}
+                        aria-label="Decrease quantity"
+                        className="w-11 h-full flex items-center justify-center rounded-none hover:bg-[#F5F8FC] transition-colors cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-10 text-center text-xs font-bold tabular-nums">
+                        {selectedInBag ? selectedInBag.quantity : quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedInBag) {
+                            updateQuantity(
+                              selectedInBag.variantId,
+                              Math.min(
+                                selectedVariant?.stock ?? selectedInBag.maxStock,
+                                selectedInBag.quantity + 1
+                              )
+                            );
+                          } else {
+                            setQuantity((q) => Math.min(selectedVariant?.stock ?? 10, q + 1));
+                          }
+                        }}
+                        aria-label="Increase quantity"
+                        className="w-11 h-full flex items-center justify-center rounded-none hover:bg-[#F5F8FC] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-              <button
-                type="button"
-                onClick={() => handleAddAction(true)}
-                className="tgd-btn-primary w-full h-11 sm:h-12 px-6 text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <Zap className="w-4 h-4 flex-shrink-0" /> Buy Now
-              </button>
-            </div>
-
-            {/* Tabbed Product Information Box */}
-            <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-4 sm:p-5 space-y-4 overflow-hidden">
-              <div
-                role="tablist"
-                aria-label="Product details"
-                className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2.5 border-b border-[var(--theme-border)] pb-3"
-              >
-                {infoTabs.map((tab) => {
-                  const isActive = activeInfoTab === tab.id;
-                  return (
                     <button
-                      key={tab.id}
                       type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActiveInfoTab(tab.id)}
-                      className={`inline-flex items-center gap-1.5 min-w-0 max-w-full pb-1.5 text-[11px] uppercase tracking-[0.04em] whitespace-nowrap border-b-2 transition-colors cursor-pointer justify-self-start ${
-                        isActive
-                          ? "border-[var(--theme-text)] text-[var(--theme-text)] font-bold"
-                          : "border-transparent text-[var(--theme-muted)] hover:text-[var(--theme-text)] font-semibold"
-                      }`}
+                      onClick={() => {
+                        if (selectedInBag) {
+                          setIsCartOpen(true);
+                        } else {
+                          handleAddAction(false);
+                        }
+                      }}
+                      className="flex-1 h-12 px-5 rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
                     >
-                      {tab.icon}
-                      <span className="truncate">{tab.label}</span>
+                      {selectedInBag ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                          <span>In Bag ({selectedInBag.quantity}) · View Bag</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingBag className="w-4 h-4 flex-shrink-0" />
+                          <span>Add to Bag</span>
+                        </>
+                      )}
                     </button>
-                  );
-                })}
-              </div>
-
-              {activeInfoTab === "size" && (
-                <div className="space-y-4 text-xs sm:text-sm text-[var(--theme-text)]/85">
-                  <div className="space-y-1.5">
-                    <p>
-                      <span className="font-semibold text-[var(--theme-text)]">Fit:</span>{" "}
-                      {product.fit || "TGD Streetwear Fit"}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-[var(--theme-text)]">Category:</span>{" "}
-                      {product.category.name}
-                    </p>
                   </div>
 
-                  {categorySizeChart.length > 0 && (
-                    <div className="overflow-x-auto rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)]">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[var(--theme-surface)] font-semibold border-b border-[var(--theme-border)]">
-                          <tr>
-                            <th className="p-2.5">Size</th>
-                            <th className="p-2.5">Chest / Waist</th>
-                            <th className="p-2.5">Length</th>
-                            <th className="p-2.5">Shoulder / Inseam</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--theme-border)]">
-                          {categorySizeChart.map((row) => (
-                            <tr
-                              key={row.size}
-                              className={
-                                selectedVariant?.size === row.size
-                                  ? "bg-[var(--theme-primary)]/8 font-semibold"
-                                  : ""
-                              }
-                            >
-                              <td className="p-2.5 font-semibold">{row.size}</td>
-                              <td className="p-2.5">{row.waist || row.chest}</td>
-                              <td className="p-2.5">{row.length}</td>
-                              <td className="p-2.5">{row.inseam || row.shoulder}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  <button
+                    type="button"
+                    onClick={() => handleAddAction(true)}
+                    className="w-full h-12 px-6 rounded-none border border-[#07111F] bg-white text-[#07111F] hover:bg-[#07111F] hover:text-white text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 flex-shrink-0" /> Buy It Now
+                  </button>
+
+                  {productCartItems.length > 0 && (
+                    <div className="flex items-center justify-between gap-3 border border-[#E4EAF2] bg-[#F5F8FC] px-3.5 py-2.5 text-xs">
+                      <span className="text-[#07111F]/80 truncate">
+                        <span className="font-semibold text-[#07111F]">In your bag:</span>{" "}
+                        {productCartItems.map((i) => `${i.size} × ${i.quantity}`).join(", ")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCartOpen(true)}
+                        className="font-bold uppercase tracking-[0.12em] text-[11px] text-[#07111F] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        View Bag →
+                      </button>
                     </div>
                   )}
                 </div>
-              )}
+              );
+            })()}
 
-              {activeInfoTab === "care" && (
-                <div className="space-y-3 text-xs sm:text-sm text-[var(--theme-muted)]">
-                  <div>
-                    <span className="block font-semibold text-[var(--theme-text)] mb-0.5">
-                      Fabric Composition
-                    </span>
-                    <p>{product.fabric || "Heavyweight Cotton Blend"}</p>
+            {/* 3-Column Minimal Trust Strip */}
+            <div className="grid grid-cols-3 gap-2 bg-[#F5F8FC] p-3.5 text-center">
+              <div className="space-y-1">
+                <Truck className="w-4 h-4 mx-auto text-[#07111F]" />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#07111F]">
+                  Free Shipping
+                </p>
+              </div>
+              <div className="space-y-1 border-x border-[#E4EAF2]">
+                <RefreshCw className="w-4 h-4 mx-auto text-[#07111F]" />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#07111F]">
+                  Easy Returns
+                </p>
+              </div>
+              <div className="space-y-1">
+                <ShieldCheck className="w-4 h-4 mx-auto text-[#07111F]" />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#07111F]">
+                  Heavyweight
+                </p>
+              </div>
+            </div>
+
+            {/* Minimal Hairline Accordions */}
+            <div className="border-y border-[#E4EAF2] divide-y divide-[#E4EAF2]">
+              {/* DETAILS */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveInfoTab(activeInfoTab === "details" ? null : "details")
+                  }
+                  className="w-full py-4 flex items-center justify-between text-left text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F] cursor-pointer"
+                >
+                  <span>Details</span>
+                  {activeInfoTab === "details" ? (
+                    <Minus className="w-3.5 h-3.5" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                {activeInfoTab === "details" && (
+                  <div className="pb-4 space-y-2.5 text-xs text-[#7D8795] leading-relaxed">
+                    <p>{product.description}</p>
+                    <p>
+                      <span className="font-semibold text-[#07111F]">Fit:</span>{" "}
+                      {product.fit || "TGD Streetwear Fit"} ·{" "}
+                      <span className="font-semibold text-[#07111F]">SKU:</span> {product.sku}
+                    </p>
                   </div>
-                  <div>
-                    <span className="block font-semibold text-[var(--theme-text)] mb-0.5">
-                      Wash &amp; Care Instructions
-                    </span>
-                    <p className="leading-relaxed">
+                )}
+              </div>
+
+              {/* FABRIC & CARE */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveInfoTab(activeInfoTab === "care" ? null : "care")
+                  }
+                  className="w-full py-4 flex items-center justify-between text-left text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F] cursor-pointer"
+                >
+                  <span>Composition &amp; Care</span>
+                  {activeInfoTab === "care" ? (
+                    <Minus className="w-3.5 h-3.5" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                {activeInfoTab === "care" && (
+                  <div className="pb-4 space-y-2 text-xs text-[#7D8795] leading-relaxed">
+                    <p>
+                      <span className="font-semibold text-[#07111F]">Fabric:</span>{" "}
+                      {product.fabric || "Heavyweight Cotton Blend"}
+                    </p>
+                    <p>
                       {product.washCare ||
                         "Cold gentle wash inside-out. Line dry in shade. Do not iron directly over print."}
                     </p>
                   </div>
-                  <div>
-                    <span className="block font-semibold text-[var(--theme-text)] mb-0.5">
-                      SKU
-                    </span>
-                    <p>{product.sku}</p>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
 
-              {activeInfoTab === "about" && (
-                <div className="space-y-3 text-xs sm:text-sm text-[var(--theme-muted)]">
-                  <p className="leading-relaxed text-[var(--theme-text)]/85">{product.description}</p>
-                  <div className="grid grid-cols-2 gap-3 text-xs pt-1 border-t border-[var(--theme-border)]">
-                    <div>
-                      <span className="block font-semibold text-[var(--theme-text)]">Category</span>
-                      <span>{product.category.name}</span>
-                    </div>
-                    <div>
-                      <span className="block font-semibold text-[var(--theme-text)]">Fit</span>
-                      <span>{product.fit || "TGD Streetwear Fit"}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeInfoTab === "shipping" && (
-                <div className="space-y-2.5 text-xs sm:text-sm text-[var(--theme-muted)]">
-                  <p className="text-[var(--theme-text)]/85 leading-relaxed">
-                    {settings.shippingCharge <= 0 || settings.freeShippingThreshold <= 0
-                      ? "Free standard shipping on all orders across serviceable Indian PIN codes — no shipping charges."
-                      : `Free shipping on orders above ${formatINR(settings.freeShippingThreshold)} (otherwise ${formatINR(settings.shippingCharge)}).`}
-                  </p>
-                  {settings.estimatedProcessingDays && (
-                    <p>Dispatch within {settings.estimatedProcessingDays}.</p>
-                  )}
-                  {settings.estimatedDeliveryDays && (
-                    <p>Estimated delivery: {settings.estimatedDeliveryDays}.</p>
-                  )}
-                  <Link
-                    href="/shipping-policy"
-                    className="inline-block text-xs font-semibold text-[var(--theme-primary)] underline"
-                  >
-                    Read full Shipping Policy
-                  </Link>
-                </div>
-              )}
-
-              {activeInfoTab === "returns" && (
-                <div className="space-y-2.5 text-xs sm:text-sm text-[var(--theme-muted)]">
-                  <p className="text-[var(--theme-text)]/85 leading-relaxed">
-                    Returns and size exchanges are accepted for unworn, unwashed items with original tags intact.
-                    {typeof settings.returnWindowDays === "number" && settings.returnWindowDays > 0
-                      ? ` Return window: ${settings.returnWindowDays} days from delivery.`
-                      : ""}
-                  </p>
-                  <div className="flex flex-wrap gap-4 text-xs">
-                    <Link
-                      href="/return-policy"
-                      className="font-semibold text-[var(--theme-primary)] underline"
-                    >
-                      Return Policy
-                    </Link>
-                    <Link
-                      href="/refund-policy"
-                      className="font-semibold text-[var(--theme-primary)] underline"
-                    >
-                      Refund Policy
-                    </Link>
-                  </div>
-                </div>
-              )}
-
-              {activeInfoTab === "reviews" && (
-                <div className="space-y-4">
-                  {reviews.length === 0 ? (
-                    <p className="text-xs text-[var(--theme-muted)]">
-                      No reviews for this garment yet. Be the first to share your feedback.
-                    </p>
+              {/* SIZE & FIT */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveInfoTab(activeInfoTab === "size" ? null : "size")
+                  }
+                  className="w-full py-4 flex items-center justify-between text-left text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F] cursor-pointer"
+                >
+                  <span>Size &amp; Fit Chart</span>
+                  {activeInfoTab === "size" ? (
+                    <Minus className="w-3.5 h-3.5" />
                   ) : (
-                    <div className="space-y-3">
-                      {reviews.map((rev) => (
-                        <div
-                          key={rev.id}
-                          className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-1.5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <div className="flex text-[var(--theme-primary)]">
-                                {Array.from({ length: 5 }).map((_, i) => (
-                                  <Star
-                                    key={i}
-                                    className={`w-3.5 h-3.5 ${i < rev.rating ? "fill-[#1677FF]" : "opacity-25"}`}
-                                  />
-                                ))}
-                              </div>
-                              <span className="font-semibold text-xs">{rev.customerName}</span>
-                              {rev.isVerifiedPurchase && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                                  <CheckCircle2 className="w-3 h-3" /> Verified
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] text-[var(--theme-muted)]">
-                              {formatDateIN(rev.createdAt)}
-                            </span>
-                          </div>
-                          {rev.title && <p className="font-semibold text-xs">{rev.title}</p>}
-                          <p className="text-xs text-[var(--theme-muted)]">{rev.comment}</p>
-                        </div>
-                      ))}
-                    </div>
+                    <Plus className="w-3.5 h-3.5" />
                   )}
+                </button>
+                {activeInfoTab === "size" && categorySizeChart.length > 0 && (
+                  <div className="pb-4 overflow-x-auto">
+                    <table className="w-full text-left text-xs border border-[#E4EAF2]">
+                      <thead className="bg-[#F5F8FC] font-semibold border-b border-[#E4EAF2]">
+                        <tr>
+                          <th className="p-2">Size</th>
+                          <th className="p-2">Chest / Waist</th>
+                          <th className="p-2">Length</th>
+                          <th className="p-2">Shoulder / Inseam</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E4EAF2]">
+                        {categorySizeChart.map((row) => (
+                          <tr
+                            key={row.size}
+                            className={
+                              selectedVariant?.size === row.size
+                                ? "bg-[#07111F]/5 font-semibold"
+                                : ""
+                            }
+                          >
+                            <td className="p-2 font-semibold">{row.size}</td>
+                            <td className="p-2">{row.waist || row.chest}</td>
+                            <td className="p-2">{row.length}</td>
+                            <td className="p-2">{row.inseam || row.shoulder}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
 
-                  <form
-                    onSubmit={handleReviewSubmit}
-                    className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-4 space-y-3"
-                  >
-                    <p className="text-xs font-semibold">Write a Review</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {/* SHIPPING & RETURNS */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveInfoTab(activeInfoTab === "shipping" ? null : "shipping")
+                  }
+                  className="w-full py-4 flex items-center justify-between text-left text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F] cursor-pointer"
+                >
+                  <span>Shipping &amp; Returns</span>
+                  {activeInfoTab === "shipping" ? (
+                    <Minus className="w-3.5 h-3.5" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                {activeInfoTab === "shipping" && (
+                  <div className="pb-4 space-y-2 text-xs text-[#7D8795] leading-relaxed">
+                    <p>
+                      {settings.shippingCharge <= 0 || settings.freeShippingThreshold <= 0
+                        ? "Free standard shipping on all orders across serviceable Indian PIN codes."
+                        : `Free shipping on orders above ${formatINR(settings.freeShippingThreshold)} (otherwise ${formatINR(settings.shippingCharge)}).`}
+                    </p>
+                    <div className="flex gap-4 pt-1">
+                      <Link href="/shipping-policy" className="underline text-[#07111F]">
+                        Shipping Policy
+                      </Link>
+                      <Link href="/return-policy" className="underline text-[#07111F]">
+                        Return Policy
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* REVIEWS */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveInfoTab(activeInfoTab === "reviews" ? null : "reviews")
+                  }
+                  className="w-full py-4 flex items-center justify-between text-left text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F] cursor-pointer"
+                >
+                  <span>Reviews ({reviews.length})</span>
+                  {activeInfoTab === "reviews" ? (
+                    <Minus className="w-3.5 h-3.5" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                {activeInfoTab === "reviews" && (
+                  <div className="pb-5 space-y-4">
+                    {reviews.length === 0 ? (
+                      <p className="text-xs text-[#7D8795]">
+                        No reviews yet. Be the first to share your fit feedback.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {reviews.map((rev) => (
+                          <div key={rev.id} className="border border-[#E4EAF2] p-3.5 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="flex text-[#07111F]">
+                                  {Array.from({ length: 5 }).map((_, i) => (
+                                    <Star
+                                      key={i}
+                                      className={`w-3 h-3 ${i < rev.rating ? "fill-[#07111F]" : "opacity-25"}`}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="font-semibold text-xs">{rev.customerName}</span>
+                                {rev.isVerifiedPurchase && (
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                )}
+                              </div>
+                              <span className="text-[11px] text-[#7D8795]">
+                                {formatDateIN(rev.createdAt)}
+                              </span>
+                            </div>
+                            {rev.title && <p className="font-semibold text-xs">{rev.title}</p>}
+                            <p className="text-xs text-[#7D8795]">{rev.comment}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleReviewSubmit} className="border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4 space-y-2.5">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.12em]">Write a Review</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Your name"
+                          value={revName}
+                          onChange={(e) => setRevName(e.target.value)}
+                          className="h-9 px-3 bg-white border border-[#E4EAF2] text-xs focus:outline-none focus:border-[#07111F]"
+                        />
+                        <select
+                          value={revRating}
+                          onChange={(e) => setRevRating(Number(e.target.value))}
+                          className="h-9 px-3 bg-white border border-[#E4EAF2] text-xs focus:outline-none focus:border-[#07111F]"
+                        >
+                          <option value={5}>5 Stars</option>
+                          <option value={4}>4 Stars</option>
+                          <option value={3}>3 Stars</option>
+                          <option value={2}>2 Stars</option>
+                          <option value={1}>1 Star</option>
+                        </select>
+                      </div>
                       <input
                         type="text"
-                        required
-                        placeholder="Your name"
-                        value={revName}
-                        onChange={(e) => setRevName(e.target.value)}
-                        className="tgd-input px-3 py-2 text-xs"
+                        placeholder="Headline (optional)"
+                        value={revTitle}
+                        onChange={(e) => setRevTitle(e.target.value)}
+                        className="h-9 w-full px-3 bg-white border border-[#E4EAF2] text-xs focus:outline-none focus:border-[#07111F]"
                       />
-                      <select
-                        value={revRating}
-                        onChange={(e) => setRevRating(Number(e.target.value))}
-                        className="tgd-input px-3 py-2 text-xs"
+                      <textarea
+                        required
+                        rows={2}
+                        minLength={8}
+                        value={revComment}
+                        onChange={(e) => setRevComment(e.target.value)}
+                        placeholder="Share fabric feel, print quality, and sizing fit..."
+                        className="w-full p-3 bg-white border border-[#E4EAF2] text-xs focus:outline-none focus:border-[#07111F]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={revSubmitting}
+                        className="bg-[#07111F] text-white px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] disabled:opacity-60 cursor-pointer"
                       >
-                        <option value={5}>5 Stars — Outstanding</option>
-                        <option value={4}>4 Stars — Great Fit</option>
-                        <option value={3}>3 Stars — Good</option>
-                        <option value={2}>2 Stars — Fair</option>
-                        <option value={1}>1 Star — Needs Improvement</option>
-                      </select>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Headline (optional)"
-                      value={revTitle}
-                      onChange={(e) => setRevTitle(e.target.value)}
-                      className="tgd-input w-full px-3 py-2 text-xs"
-                    />
-                    <textarea
-                      required
-                      rows={2}
-                      minLength={8}
-                      value={revComment}
-                      onChange={(e) => setRevComment(e.target.value)}
-                      placeholder="Share fabric feel, print quality, and sizing fit..."
-                      className="tgd-input w-full px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={revSubmitting}
-                      className="tgd-btn-primary px-5 py-2.5 text-xs disabled:opacity-60"
-                    >
-                      {revSubmitting ? "Submitting..." : "Submit Review"}
-                    </button>
-                  </form>
-                </div>
-              )}
+                        {revSubmitting ? "Submitting..." : "Submit Review"}
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Related Products */}
+        {/* Quality in Every Detail (Editorial Split inspired by Avenue PDP) */}
+        <div className="mt-16 sm:mt-24 pt-14 border-t border-[#E4EAF2] grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div className="lg:col-span-6 space-y-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+                Craftsmanship
+              </p>
+              <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[#07111F]">
+                Quality in Every Detail
+              </h2>
+            </div>
+            <p className="text-sm text-[#7D8795] leading-relaxed max-w-lg">
+              Built with heavyweight combed cotton, reinforced collar ribbing, and high-density prints engineered to hold their structure wash after wash.
+            </p>
+            <div className="grid grid-cols-3 gap-6 pt-4 border-t border-[#E4EAF2]">
+              <div>
+                <p className="font-display font-bold text-2xl sm:text-3xl text-[#07111F]">240+</p>
+                <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-[#7D8795]">
+                  GSM Weight
+                </p>
+              </div>
+              <div>
+                <p className="font-display font-bold text-2xl sm:text-3xl text-[#07111F]">100%</p>
+                <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-[#7D8795]">
+                  Combed Cotton
+                </p>
+              </div>
+              <div>
+                <p className="font-display font-bold text-2xl sm:text-3xl text-[#07111F]">99%</p>
+                <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-[#7D8795]">
+                  Shape Retention
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="relative aspect-[4/3] bg-[#F5F8FC] overflow-hidden">
+              <Image
+                src={settings.campaignImageUrl || "/images/campaign/tgd-world-v2.jpg"}
+                alt="THE GOKU DRIP Craftsmanship"
+                fill
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="object-cover object-top"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Related Products ("You May Also Like") */}
         {relatedProducts.length > 0 && (
-          <div className="mt-16 pt-12 border-t border-[var(--theme-border)]">
-            <h2 className="tgd-display-section mb-6">
-              You May Also Like
-            </h2>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="mt-16 sm:mt-24 pt-12 border-t border-[#E4EAF2]">
+            <div className="flex items-end justify-between gap-4 mb-8">
+              <h2 className="font-display font-bold text-lg sm:text-2xl uppercase tracking-[0.04em] text-[#07111F]">
+                You May Also Like
+              </h2>
+              <Link
+                href="/shop"
+                className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#07111F] hover:opacity-65 transition-opacity"
+              >
+                View All <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
               {relatedProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

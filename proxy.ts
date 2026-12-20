@@ -5,6 +5,7 @@ import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/auth/session";
 const ADMIN_AUTH_EXEMPT = new Set([
   "/api/admin/auth/me",
   "/api/admin/auth/logout",
+  "/api/admin/auth/demo",
 ]);
 
 function applySecurityHeaders(response: NextResponse) {

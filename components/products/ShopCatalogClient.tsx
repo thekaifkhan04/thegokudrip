@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { ProductCard } from "@/components/products/ProductCard";
 import type { ProductWithRelations } from "@/lib/services/storefront";
@@ -79,13 +80,13 @@ function CatalogSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={`tgd-input h-10 w-full px-3 text-xs font-medium flex items-center justify-between gap-2 cursor-pointer ${
-          open ? "border-[var(--theme-primary)] ring-[3px] ring-[var(--theme-primary)]/15" : ""
+        className={`h-9 w-full px-3 bg-white border border-[#E4EAF2] text-xs font-medium text-[#07111F] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+          open ? "border-[#07111F]" : "hover:border-[#07111F]/40"
         }`}
       >
         <span className="truncate text-left">{selected?.label}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--theme-muted)] flex-shrink-0 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-[#7D8795] flex-shrink-0 transition-transform duration-150 ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -95,9 +96,9 @@ function CatalogSelect({
         <ul
           role="listbox"
           aria-labelledby={id}
-          className={`absolute top-[calc(100%+6px)] ${
+          className={`absolute top-[calc(100%+4px)] ${
             align === "right" ? "right-0" : "left-0"
-          } min-w-full w-max max-w-[260px] z-30 rounded-none border border-[var(--theme-border)] bg-[var(--theme-bg)] shadow-[0_12px_30px_rgba(7,17,31,0.12)] p-1.5 space-y-0.5`}
+          } min-w-full w-max max-w-[260px] z-30 rounded-none border border-[#E4EAF2] bg-white shadow-[0_12px_30px_rgba(7,17,31,0.12)] p-1 space-y-0.5`}
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;
@@ -113,8 +114,8 @@ function CatalogSelect({
                   }}
                   className={`w-full px-3 py-2 rounded-none text-xs text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                     isSelected
-                      ? "bg-[var(--theme-primary)]/10 text-[var(--theme-primary)] font-semibold"
-                      : "text-[var(--theme-text)] hover:bg-[var(--theme-surface)] font-medium"
+                      ? "bg-[#07111F] text-white font-semibold"
+                      : "text-[#07111F]/80 hover:bg-[#F5F8FC] hover:text-[#07111F] font-medium"
                   }`}
                 >
                   <span className="whitespace-nowrap">{opt.label}</span>
@@ -140,6 +141,7 @@ export function ShopCatalogClient({
   basePath = "/shop",
 }: ShopCatalogProps) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [q, setQ] = useState(initialFilters.q);
@@ -217,23 +219,79 @@ export function ShopCatalogClient({
     inStock ? "1" : "",
   ].filter(Boolean).length;
 
+  const activeCategoryName =
+    categories.find((c) => c.slug === category)?.name || "All Streetwear";
+
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 space-y-6">
-      {/* Compact Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-5 border-b border-[var(--theme-border)]">
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-7">
+      {/* Minimal Editorial Header + Quick Category Tabs */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[#E4EAF2]">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+            Catalog / {total} {total === 1 ? "Piece" : "Pieces"}
+          </p>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em] text-[#07111F]">
+            {q ? `Search: ${q}` : activeCategoryName}
+          </h1>
+        </div>
+
+        {/* One-Click Category Switcher */}
+        <div className="flex flex-wrap items-center gap-5">
+          <button
+            type="button"
+            onClick={() => {
+              setCategory("");
+              applyFilters({ category: "" });
+            }}
+            className={`relative pb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+              !category
+                ? "text-[#07111F] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#07111F]"
+                : "text-[#7D8795] hover:text-[#07111F]"
+            }`}
+          >
+            All
+          </button>
+          {categories.map((cat) => {
+            const active = category === cat.slug;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  const nextCat = active ? "" : cat.slug;
+                  setCategory(nextCat);
+                  applyFilters({ category: nextCat });
+                }}
+                className={`relative pb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                  active
+                    ? "text-[#07111F] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#07111F]"
+                    : "text-[#7D8795] hover:text-[#07111F]"
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Compact Monochrome Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setFiltersOpen((v) => !v)}
             aria-expanded={filtersOpen}
-            className="tgd-btn-secondary inline-flex items-center gap-2 h-10 px-4 text-xs"
+            className={`inline-flex items-center gap-2 h-9 px-4 text-[11px] font-bold uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+              filtersOpen || activeFilterCount > 0
+                ? "bg-[#07111F] text-white border-[#07111F]"
+                : "bg-white text-[#07111F] border-[#E4EAF2] hover:border-[#07111F]"
+            }`}
           >
-            <SlidersHorizontal className="w-4 h-4 text-[var(--theme-primary)]" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Filters</span>
             {activeFilterCount > 0 && (
-              <span className="rounded-none bg-[var(--theme-primary)] text-white px-1.5 py-0.5 text-[10px] font-bold">
-                {activeFilterCount}
-              </span>
+              <span className="ml-0.5 text-[10px] opacity-80">({activeFilterCount})</span>
             )}
           </button>
 
@@ -244,24 +302,29 @@ export function ShopCatalogClient({
             }}
             className="relative flex-1 sm:w-64"
           >
-            <Search className="w-4 h-4 text-[var(--theme-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#7D8795] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search drops..."
-              className="tgd-input h-10 w-full pl-9 pr-3 text-xs"
+              className="h-9 w-full pl-9 pr-3 bg-white border border-[#E4EAF2] focus:border-[#07111F] focus:outline-none text-xs text-[#07111F] placeholder:text-[#7D8795] rounded-none transition-colors"
             />
           </form>
 
-          <p className="text-xs text-[var(--theme-muted)]">
-            Showing <span className="font-semibold text-[var(--theme-text)]">{products.length}</span> of{" "}
-            <span className="font-semibold text-[var(--theme-text)]">{total}</span>
-          </p>
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="h-9 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7D8795] hover:text-[#07111F] transition-colors cursor-pointer"
+            >
+              Clear all
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <label htmlFor="shop-sort" className="text-xs font-medium text-[var(--theme-muted)] whitespace-nowrap">
+          <label htmlFor="shop-sort" className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#7D8795] whitespace-nowrap">
             Sort
           </label>
           <CatalogSelect
@@ -284,32 +347,40 @@ export function ShopCatalogClient({
       </div>
 
       {/* Collapsible Compact Filter Panel */}
-      {filtersOpen && (
-        <div className="rounded-none bg-[var(--theme-surface)] border border-[var(--theme-border)] p-5 sm:p-6 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--theme-border)]">
-            <h2 className="font-semibold text-sm text-[var(--theme-text)]">
-              Filter Products
-            </h2>
-            <div className="flex items-center gap-3">
-              {activeFilterCount > 0 && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="text-xs font-semibold text-[var(--theme-primary)] hover:underline cursor-pointer"
-                >
-                  Clear all
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setFiltersOpen(false)}
-                aria-label="Close filters"
-                className="w-8 h-8 rounded-none inline-flex items-center justify-center text-[var(--theme-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-border)]/50 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+      <AnimatePresence initial={false}>
+        {filtersOpen && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="rounded-none bg-[#F5F8FC]/60 border border-[#E4EAF2] p-5 sm:p-6 space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E4EAF2]">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07111F]">
+                  Filter Products
+                </h2>
+                <div className="flex items-center gap-3">
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] hover:underline cursor-pointer"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFiltersOpen(false)}
+                    aria-label="Close filters"
+                    className="w-8 h-8 rounded-none inline-flex items-center justify-center text-[#7D8795] hover:text-[#07111F] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 gap-4 items-end ${
@@ -441,8 +512,8 @@ export function ShopCatalogClient({
                   }}
                   className={`h-9 px-3.5 rounded-none text-xs font-semibold border transition-colors cursor-pointer ${
                     size === sz
-                      ? "bg-[var(--theme-button-bg)] text-white border-[var(--theme-button-bg)]"
-                      : "bg-[var(--theme-bg)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
+                      ? "bg-[#07111F] text-white border-[#07111F]"
+                      : "bg-white text-[#07111F] border-[#E4EAF2] hover:border-[#07111F]"
                   }`}
                 >
                   {sz}
@@ -450,26 +521,30 @@ export function ShopCatalogClient({
               ))}
             </div>
           </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Product Grid */}
       {products.length === 0 ? (
-        <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
-          <p className="font-bold text-xl">No matching products found</p>
-          <p className="text-sm text-[var(--theme-muted)]">
+        <div className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC]/60 p-12 text-center space-y-4">
+          <p className="font-display font-bold text-lg uppercase tracking-[0.04em] text-[#07111F]">
+            No matching pieces found
+          </p>
+          <p className="text-sm text-[#7D8795]">
             Try clearing one of your size, category, or price filters.
           </p>
           <button
             type="button"
             onClick={resetFilters}
-            className="tgd-btn-primary px-6 py-3 text-xs"
+            className="rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-6 py-3 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
           >
             Clear Filters
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
           {products.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
@@ -488,8 +563,8 @@ export function ShopCatalogClient({
                 onClick={() => applyFilters({ page: pNum })}
                 className={`w-10 h-10 rounded-none text-xs font-semibold border transition-colors ${
                   pNum === page
-                    ? "bg-[var(--theme-button-bg)] text-white border-[var(--theme-button-bg)]"
-                    : "bg-[var(--theme-bg)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
+                    ? "bg-[#07111F] text-white border-[#07111F]"
+                    : "bg-white text-[#07111F] border-[#E4EAF2] hover:border-[#07111F]"
                 }`}
               >
                 {pNum}

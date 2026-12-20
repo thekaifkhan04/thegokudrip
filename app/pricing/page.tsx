@@ -17,11 +17,20 @@ export default async function PricingCatalogPage() {
   const { products } = await queryShopProducts({ limit: 48, sort: "newest" });
 
   return (
-    <div className="bg-[var(--theme-bg)]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-12">
-        <div className="overflow-x-auto rounded-none border border-[var(--theme-border)]">
+    <div className="bg-white text-[#07111F]">
+      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-8">
+        <div className="pb-6 border-b border-[#E4EAF2]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+            Transparent Catalog
+          </p>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em]">
+            INR Pricing
+          </h1>
+        </div>
+
+        <div className="overflow-x-auto rounded-none border border-[#E4EAF2]">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--theme-surface)] text-xs uppercase tracking-wider font-semibold border-b border-[var(--theme-border)]">
+            <thead className="bg-[#F5F8FC] text-[10px] uppercase tracking-[0.16em] font-bold text-[#7D8795] border-b border-[#E4EAF2]">
               <tr>
                 <th className="p-4">Product</th>
                 <th className="p-4">Category</th>
@@ -31,38 +40,38 @@ export default async function PricingCatalogPage() {
                 <th className="p-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--theme-border)]">
+            <tbody className="divide-y divide-[#E4EAF2]">
               {products.map((p) => {
                 const img = p.images[0]?.url || "/images/products/goku-ronin-tee.webp";
                 const sizes = p.variants.filter((v) => v.isActive).map((v) => v.size);
                 return (
-                  <tr key={p.id} className="hover:bg-[var(--theme-surface)]/70">
+                  <tr key={p.id} className="hover:bg-[#F5F8FC]/60 transition-colors">
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        <div className="relative w-12 h-14 rounded-none bg-[var(--theme-surface)] flex-shrink-0 overflow-hidden">
+                        <div className="relative w-12 h-14 rounded-none bg-[#F5F8FC] flex-shrink-0 overflow-hidden">
                           <Image src={img} alt={p.name} fill sizes="48px" className="object-cover" />
                         </div>
                         <div>
                           <Link
                             href={`/product/${p.slug}`}
-                            className="font-semibold hover:text-[var(--theme-primary)]"
+                            className="font-semibold text-[#07111F] hover:opacity-65 transition-opacity"
                           >
                             {p.name}
                           </Link>
-                          <p className="text-xs text-[var(--theme-muted)]">SKU: {p.sku}</p>
+                          <p className="text-xs text-[#7D8795]">SKU: {p.sku}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="p-4 text-xs font-medium">{p.category.name}</td>
-                    <td className="p-4 text-xs text-[var(--theme-muted)]">{sizes.join(", ")}</td>
-                    <td className="p-4 text-xs text-[var(--theme-muted)]">
+                    <td className="p-4 text-xs font-medium text-[#07111F]/80">{p.category.name}</td>
+                    <td className="p-4 text-xs text-[#7D8795]">{sizes.join(", ")}</td>
+                    <td className="p-4 text-xs text-[#7D8795] tabular-nums">
                       {p.compareAtPrice ? formatINR(p.compareAtPrice) : "—"}
                     </td>
-                    <td className="p-4 font-bold text-base">{formatINR(p.price)}</td>
+                    <td className="p-4 font-bold text-base tabular-nums">{formatINR(p.price)}</td>
                     <td className="p-4 text-right">
                       <Link
                         href={`/product/${p.slug}`}
-                        className="inline-block tgd-btn-primary px-4 py-2 text-xs"
+                        className="inline-block rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors"
                       >
                         Select Size
                       </Link>

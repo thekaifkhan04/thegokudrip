@@ -40,20 +40,36 @@ export default async function FaqsPage() {
   ];
 
   return (
-    <div className="bg-[var(--theme-bg)]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 py-12 space-y-4">
-        {faqs.map((item) => (
-          <div
-            key={item.q}
-            className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 space-y-2"
-          >
-            <h2 className="font-bold text-base sm:text-lg">{item.q}</h2>
-            <p className="text-sm text-[var(--theme-muted)] leading-relaxed">{item.a}</p>
-          </div>
-        ))}
+    <div className="bg-white text-[#07111F]">
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 lg:px-10 py-12 sm:py-16 space-y-10">
+        <div className="pb-6 border-b border-[#E4EAF2]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+            Support / Questions &amp; Care
+          </p>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em]">
+            Frequently Asked
+          </h1>
+        </div>
 
-        <div className="pt-4">
-          <Link href="/contact-us" className="inline-block tgd-btn-primary px-6 py-3 text-xs">
+        <div className="divide-y divide-[#E4EAF2] border-b border-[#E4EAF2]">
+          {faqs.map((item, idx) => (
+            <div key={item.q} className="py-6 space-y-2">
+              <span className="block font-mono text-[10px] text-[#7D8795]">
+                0{idx + 1}
+              </span>
+              <h2 className="font-semibold text-base sm:text-lg text-[#07111F]">
+                {item.q}
+              </h2>
+              <p className="text-sm text-[#7D8795] leading-relaxed">{item.a}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-2">
+          <Link
+            href="/contact-us"
+            className="inline-block rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-7 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+          >
             Still Need Help? Contact Support
           </Link>
         </div>

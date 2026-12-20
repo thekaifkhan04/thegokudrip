@@ -12,7 +12,7 @@ import {
   useTransform,
   type MotionValue,
 } from "motion/react";
-import { ArrowRight, Menu, Search, ShoppingBag, X } from "lucide-react";
+import { Menu, Search, ShoppingBag, X } from "lucide-react";
 import type { PublicSiteSettings, ResolvedCarouselSlide } from "@/lib/services/storefront";
 import { useStore } from "@/store/store-context";
 import { triggerMenuPageTransition } from "@/components/navigation/RouteTransitionOverlay";
@@ -101,7 +101,7 @@ function HeroSlideContent({
 
       {/* Bottom Editorial Overlay: Big Headline + Subtitle (Bottom-Left) & CTA (Bottom-Right) */}
       <div className="absolute inset-x-0 bottom-0 z-10 w-full px-5 sm:px-8 lg:px-10 pb-7 sm:pb-9 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">
-        <div className="max-w-4xl">
+        <div className="max-w-4xl min-w-0">
           <h1 className="font-display font-bold text-white uppercase text-[2rem] sm:text-[3.25rem] lg:text-[4.25rem] leading-[0.98] tracking-[0.02em] drop-shadow-[0_4px_24px_rgba(7,17,31,0.5)]">
             {heading}
           </h1>
@@ -115,7 +115,7 @@ function HeroSlideContent({
         <div className="shrink-0">
           <Link
             href={ctaHref}
-            className="inline-flex items-center justify-center rounded-none bg-white text-[#07111F] hover:bg-[#1677FF] hover:text-white font-semibold text-xs sm:text-[13px] uppercase tracking-[0.1em] px-8 py-4 shadow-[0_12px_30px_-8px_rgba(7,17,31,0.55)] transition-colors duration-200"
+            className="inline-flex items-center justify-center rounded-none bg-white text-[#07111F] hover:bg-black hover:text-white font-semibold text-xs sm:text-[13px] uppercase tracking-[0.1em] px-8 py-4 shadow-[0_12px_30px_-8px_rgba(7,17,31,0.55)] transition-colors duration-200"
           >
             {ctaLabel}
           </Link>
@@ -140,6 +140,34 @@ export function FeaturedCarousel({
   const [isPaused, setIsPaused] = useState(false);
   const [isHeroAtTop, setIsHeroAtTop] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkAuth = () => {
+      const isLocal =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1";
+      if (isLocal && window.localStorage.getItem("tgd_demo_user") === "true") {
+        if (active) setIsSignedIn(true);
+        return;
+      }
+      fetch("/api/auth/me")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active) setIsSignedIn(Boolean(data?.user));
+        })
+        .catch(() => {
+          if (active) setIsSignedIn(false);
+        });
+    };
+    checkAuth();
+    window.addEventListener("tgd:auth-changed", checkAuth);
+    return () => {
+      active = false;
+      window.removeEventListener("tgd:auth-changed", checkAuth);
+    };
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
@@ -150,6 +178,10 @@ export function FeaturedCarousel({
     label: string;
     deltaY: number;
   } | null>(null);
+  const announcements = React.useMemo(() => {
+    if (!settings?.marqueeEnabled || !Array.isArray(settings.marqueeItems)) return [];
+    return settings.marqueeItems.map((item) => item.trim()).filter(Boolean);
+  }, [settings?.marqueeEnabled, settings?.marqueeItems]);
   const touchStartX = useRef<number | null>(null);
   const transitionCounter = useRef(0);
   const heroContainerRef = useRef<HTMLDivElement | null>(null);
@@ -402,64 +434,136 @@ export function FeaturedCarousel({
         className="relative w-full h-[100svh] min-h-[560px] max-h-[960px] overflow-hidden rounded-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-primary)]"
         style={{ background: "var(--theme-gradient)" }}
       >
-        {/* Top Overlay Bar (Fixed over Hero): Menu + Search Buttons Top-Left, Logo Top-Right */}
-        <div className="absolute inset-x-0 top-0 z-30 w-full px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 flex items-center justify-between pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={menuOpen ? handleCloseMenu : handleOpenMenu}
-              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-              aria-expanded={menuOpen}
-              className="inline-flex items-center gap-2 rounded-none bg-white text-[#07111F] hover:bg-[#1677FF] hover:text-white px-4 py-2.5 text-xs sm:text-[13px] font-semibold tracking-[0.04em] shadow-[0_8px_24px_-6px_rgba(7,17,31,0.45)] transition-colors duration-200"
-            >
-              {menuOpen ? (
-                <>
-                  <X className="w-4 h-4 stroke-[2]" />
-                  <span>Close</span>
-                </>
-              ) : (
-                <>
-                  <Menu className="w-4 h-4 stroke-[2]" />
-                  <span>Menu</span>
-                </>
-              )}
-            </button>
+        {/* Top Overlay Bar (Fixed over Hero): Menu + Search Top-Left, Box-Free Marquee Center, Logo Top-Right */}
+        <div className="absolute inset-x-0 top-0 z-30 w-full px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 pointer-events-none">
+          <div className="flex items-center justify-between gap-4">
+            <div className="pointer-events-auto flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={menuOpen ? handleCloseMenu : handleOpenMenu}
+                aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={menuOpen}
+                className="inline-flex items-center gap-2 rounded-none bg-white text-[#07111F] hover:bg-black hover:text-white px-4 py-2.5 text-xs sm:text-[13px] font-semibold tracking-[0.04em] shadow-[0_8px_24px_-6px_rgba(7,17,31,0.45)] transition-colors duration-200"
+              >
+                {menuOpen ? (
+                  <>
+                    <X className="w-4 h-4 stroke-[2]" />
+                    <span>Close</span>
+                  </>
+                ) : (
+                  <>
+                    <Menu className="w-4 h-4 stroke-[2]" />
+                    <span>Menu</span>
+                  </>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={searchOpen ? handleCloseSearch : handleOpenSearch}
-              aria-label={searchOpen ? "Close search dialog" : "Open search dialog"}
-              aria-expanded={searchOpen}
-              className="inline-flex items-center gap-2 rounded-none bg-white text-[#07111F] hover:bg-[#1677FF] hover:text-white px-4 py-2.5 text-xs sm:text-[13px] font-semibold tracking-[0.04em] shadow-[0_8px_24px_-6px_rgba(7,17,31,0.45)] transition-colors duration-200"
+              <button
+                type="button"
+                onClick={searchOpen ? handleCloseSearch : handleOpenSearch}
+                aria-label={searchOpen ? "Close search dialog" : "Open search dialog"}
+                aria-expanded={searchOpen}
+                className="inline-flex items-center gap-2 rounded-none bg-white text-[#07111F] hover:bg-black hover:text-white px-4 py-2.5 text-xs sm:text-[13px] font-semibold tracking-[0.04em] shadow-[0_8px_24px_-6px_rgba(7,17,31,0.45)] transition-colors duration-200"
+              >
+                {searchOpen ? (
+                  <>
+                    <X className="w-4 h-4 stroke-[2]" />
+                    <span>Close</span>
+                  </>
+                ) : (
+                  <>
+                    <Search className="w-4 h-4 stroke-[2]" />
+                    <span>Search</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Desktop Top-Center Box-Free Colored Marquee */}
+            {announcements.length > 0 && !menuOpen && !searchOpen && (
+              <div
+                className="hidden lg:block flex-1 max-w-xl mx-4 overflow-hidden"
+                style={{
+                  maskImage:
+                    "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
+                  WebkitMaskImage:
+                    "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
+                }}
+                aria-label="Store announcements"
+              >
+                <div className="tgd-marquee-wrap w-full overflow-hidden">
+                  <div
+                    className="tgd-marquee-track py-0.5"
+                    style={
+                      {
+                        "--marquee-duration": `${Math.max(10, settings?.marqueeSpeed ?? 28)}s`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {[...announcements, ...announcements, ...announcements].map((item, i) => (
+                      <span
+                        key={`${i}-${item}`}
+                        className="inline-flex items-center gap-3.5 pr-6 text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF4D00] drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D00] animate-pulse flex-shrink-0" />
+                        <span>{item}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <Link
+              href="/"
+              aria-label="THE GOKU DRIP Home"
+              className="pointer-events-auto inline-flex items-center flex-shrink-0"
             >
-              {searchOpen ? (
-                <>
-                  <X className="w-4 h-4 stroke-[2]" />
-                  <span>Close</span>
-                </>
-              ) : (
-                <>
-                  <Search className="w-4 h-4 stroke-[2]" />
-                  <span>Search</span>
-                </>
-              )}
-            </button>
+              <Image
+                src={logoSrc}
+                alt={settings?.brandName || "THE GOKU DRIP"}
+                width={130}
+                height={48}
+                priority
+                className="h-9 sm:h-11 w-auto object-contain brightness-0 invert drop-shadow-[0_2px_10px_rgba(7,17,31,0.5)]"
+              />
+            </Link>
           </div>
 
-          <Link
-            href="/"
-            aria-label="THE GOKU DRIP Home"
-            className="pointer-events-auto inline-flex items-center"
-          >
-            <Image
-              src={logoSrc}
-              alt={settings?.brandName || "THE GOKU DRIP"}
-              width={130}
-              height={48}
-              priority
-              className="h-9 sm:h-11 w-auto object-contain brightness-0 invert drop-shadow-[0_2px_10px_rgba(7,17,31,0.5)]"
-            />
-          </Link>
+          {/* Mobile / Tablet Top Box-Free Colored Marquee */}
+          {announcements.length > 0 && !menuOpen && !searchOpen && (
+            <div
+              className="mt-3 w-full overflow-hidden lg:hidden"
+              style={{
+                maskImage:
+                  "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
+                WebkitMaskImage:
+                  "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
+              }}
+              aria-label="Store announcements"
+            >
+              <div className="tgd-marquee-wrap w-full overflow-hidden">
+                <div
+                  className="tgd-marquee-track py-0.5"
+                  style={
+                    {
+                      "--marquee-duration": `${Math.max(10, settings?.marqueeSpeed ?? 28)}s`,
+                    } as React.CSSProperties
+                  }
+                >
+                  {[...announcements, ...announcements, ...announcements].map((item, i) => (
+                    <span
+                      key={`m-${i}-${item}`}
+                      className="inline-flex items-center gap-3 pr-5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF4D00] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D00] animate-pulse flex-shrink-0" />
+                      <span>{item}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Base Layer: Keep all slides mounted & eagerly loaded; active slide sits at z-[1] */}
@@ -498,24 +602,20 @@ export function FeaturedCarousel({
               <nav
                 aria-label="Hero Navigation Menu"
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-lg"
+                className="w-full max-w-md text-center"
               >
-                <motion.p
-                  animate={{ opacity: selectedNav ? 0 : 1 }}
-                  transition={{ duration: 0.15 }}
-                  className="text-center text-[10px] font-bold uppercase tracking-[0.24em] text-[#318BFF] mb-5"
-                >
-                  Navigation Index
-                </motion.p>
-
-                <ul className="divide-y divide-white/10 border-y border-white/10">
-                  {HERO_MENU_ITEMS.map((item, idx) => {
-                    const isSelected = selectedNav?.href === item.href;
+                <ul className="space-y-3 sm:space-y-4">
+                  {HERO_MENU_ITEMS.map((item) => {
+                    const resolvedItem =
+                      item.href === "/account" && !isSignedIn
+                        ? { ...item, label: "Sign In" }
+                        : item;
+                    const isSelected = selectedNav?.href === resolvedItem.href;
                     const isOtherHidden = Boolean(selectedNav) && !isSelected;
 
                     return (
                       <motion.li
-                        key={item.href}
+                        key={resolvedItem.href}
                         animate={{
                           opacity: isOtherHidden ? 0 : 1,
                           y: isSelected ? selectedNav.deltaY : 0,
@@ -526,27 +626,15 @@ export function FeaturedCarousel({
                         }}
                       >
                         <Link
-                          href={item.href}
-                          onClick={(e) => handleMenuLinkClick(e, item)}
-                          className={`group flex items-center justify-between py-3.5 sm:py-4 px-2 transition-colors ${
+                          href={resolvedItem.href}
+                          onClick={(e) => handleMenuLinkClick(e, resolvedItem)}
+                          className={`group inline-block py-1 font-display text-2xl sm:text-3xl font-bold uppercase tracking-[0.06em] transition-colors ${
                             isSelected
-                              ? "justify-center text-white"
+                              ? "text-white"
                               : "text-white/85 hover:text-white"
                           }`}
                         >
-                          {!isSelected && (
-                            <span className="font-mono text-[11px] text-white/35 group-hover:text-[#318BFF] transition-colors">
-                              0{idx + 1}
-                            </span>
-                          )}
-
-                          <span className="font-display text-xl sm:text-2xl font-bold uppercase tracking-[0.06em] group-hover:text-[#318BFF] transition-colors">
-                            <SpinText text={item.label} />
-                          </span>
-
-                          {!isSelected && (
-                            <ArrowRight className="w-4 h-4 text-white/30 group-hover:text-[#318BFF] group-hover:translate-x-1 transition-all" />
-                          )}
+                          <SpinText text={resolvedItem.label} />
                         </Link>
                       </motion.li>
                     );
@@ -556,7 +644,7 @@ export function FeaturedCarousel({
                 <motion.div
                   animate={{ opacity: selectedNav ? 0 : 1 }}
                   transition={{ duration: 0.16, ease: "easeOut" }}
-                  className="mt-7 flex items-center justify-between gap-3"
+                  className="mt-9 flex items-center justify-center gap-3"
                 >
                   <button
                     type="button"
@@ -565,7 +653,7 @@ export function FeaturedCarousel({
                       handleCloseMenu();
                       setIsCartOpen(true);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-2.5 rounded-none bg-white text-[#07111F] hover:bg-[#1677FF] hover:text-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+                    className="inline-flex items-center justify-center gap-2.5 rounded-none bg-white text-[#07111F] hover:bg-white/85 px-7 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
                   >
                     <ShoppingBag className="w-4 h-4" />
                     <span>Bag ({cartCount})</span>
@@ -579,7 +667,7 @@ export function FeaturedCarousel({
                         href: "/track-order",
                       })
                     }
-                    className="inline-flex items-center justify-center rounded-none border border-white/25 text-white/85 hover:border-white hover:text-white px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+                    className="inline-flex items-center justify-center rounded-none border border-white/25 text-white/85 hover:border-white hover:text-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
                   >
                     Track Order
                   </Link>

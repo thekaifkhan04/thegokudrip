@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck, UserCheck } from "lucide-react";
 
 const ADMIN_OAUTH_ERRORS: Record<string, string> = {
   admin_not_authorized:
@@ -20,8 +20,13 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
     github: false,
   });
   const [error, setError] = useState("");
+  const [isLocal, setIsLocal] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
+    const host = window.location.hostname;
+    setIsLocal(host === "localhost" || host === "127.0.0.1");
+
     const params = new URLSearchParams(window.location.search);
     const err = params.get("error");
     if (err) {
@@ -34,29 +39,46 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
         if (data?.providers) setProviders(data.providers);
       })
       .catch(() => {});
+  }, []);
 
-    // Retain prop compatibility if parent re-checks session
-    void onSuccess;
-  }, [onSuccess]);
+  const handleDemoLogin = async () => {
+    setError("");
+    setDemoLoading(true);
+    try {
+      const res = await fetch("/api/admin/auth/demo", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || "Failed to start demo admin session.");
+        return;
+      }
+      onSuccess();
+    } catch {
+      setError("Network error while starting demo admin session.");
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#07111F] text-white flex items-center justify-center px-4">
-      <div className="max-w-md w-full rounded-none bg-[#0B1F3A] border border-white/15 p-8 space-y-6 shadow-2xl">
+      <div className="max-w-md w-full rounded-none bg-black border border-white/15 border-t-2 border-t-white p-8 sm:p-10 space-y-6 shadow-2xl">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-none bg-[#1677FF] flex items-center justify-center shadow-lg shadow-[#1677FF]/30">
-            <Lock className="w-5 h-5 text-white" />
+          <div className="w-11 h-11 rounded-none bg-white text-black flex items-center justify-center">
+            <Lock className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#A9D3FF]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
               THE GOKU DRIP
             </p>
-            <h1 className="font-bold text-xl">Admin Control Center</h1>
+            <h1 className="font-display text-lg font-bold uppercase tracking-[0.06em]">
+              Admin Control
+            </h1>
           </div>
         </div>
 
-        <p className="text-xs text-white/75 leading-relaxed">
+        <p className="text-xs text-white/65 leading-relaxed">
           Sign in with an authorized OAuth account. Access is restricted to active{" "}
-          <code className="text-[#A9D3FF]">AdminUser</code> allowlist emails.
+          <code className="text-white font-semibold">AdminUser</code> allowlist emails.
         </p>
 
         {error && (
@@ -69,7 +91,7 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
           {providers.google && (
             <a
               href="/api/auth/oauth/google?scope=admin&next=/admin"
-              className="w-full rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
+              className="w-full rounded-none bg-white hover:bg-white/90 text-black py-3.5 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
             >
               <ShieldCheck className="w-4 h-4" /> Continue with Google
             </a>
@@ -77,7 +99,7 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
           {providers.github && (
             <a
               href="/api/auth/oauth/github?scope=admin&next=/admin"
-              className="w-full rounded-none border border-white/20 hover:border-[#318BFF] text-white py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
+              className="w-full rounded-none border border-white/20 hover:border-white text-white py-3.5 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2"
             >
               Continue with GitHub
             </a>
@@ -88,12 +110,29 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
               <code>.env</code> to enable Admin OAuth login.
             </div>
           )}
+
+          {isLocal && (
+            <div className="pt-2 border-t border-white/10 space-y-2">
+              <button
+                type="button"
+                onClick={handleDemoLogin}
+                disabled={demoLoading}
+                className="w-full rounded-none border border-white/25 hover:border-white hover:bg-white/10 text-white py-3.5 px-4 text-xs font-bold uppercase tracking-[0.16em] transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <UserCheck className="w-4 h-4" />
+                {demoLoading ? "Signing In..." : "Demo Admin (Localhost)"}
+              </button>
+              <p className="text-[10px] text-center uppercase tracking-[0.14em] text-white/45">
+                Development preview · Super Admin access
+              </p>
+            </div>
+          )}
         </div>
 
-        <p className="text-[11px] text-white/55 leading-relaxed">
+        <p className="text-[11px] text-white/50 leading-relaxed">
           Protected route. Authorize an admin email from the server CLI via{" "}
-          <code className="text-[#A9D3FF]">npm run admin:create</code> or inside{" "}
-          <strong>Admin Team</strong> once signed in.
+          <code className="text-white/85">npm run admin:create</code> or inside{" "}
+          <strong>Team &amp; Audit</strong> once signed in.
         </p>
       </div>
     </div>

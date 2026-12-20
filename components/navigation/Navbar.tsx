@@ -46,6 +46,35 @@ export function Navbar({ settings, categories, collections }: NavProps) {
   const [mobileShopOpen, setMobileShopOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [scrolled, setScrolled] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkAuth = () => {
+      const isLocal =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1";
+      const hasDemo = isLocal && window.localStorage.getItem("tgd_demo_user") === "true";
+      if (hasDemo) {
+        if (active) setIsSignedIn(true);
+        return;
+      }
+      fetch("/api/auth/me")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active) setIsSignedIn(Boolean(data?.user));
+        })
+        .catch(() => {
+          if (active) setIsSignedIn(false);
+        });
+    };
+    checkAuth();
+    window.addEventListener("tgd:auth-changed", checkAuth);
+    return () => {
+      active = false;
+      window.removeEventListener("tgd:auth-changed", checkAuth);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -146,7 +175,11 @@ export function Navbar({ settings, categories, collections }: NavProps) {
             </button>
 
             <Link href="/" aria-label={settings.brandName} className="flex-shrink-0 group">
-              <div className="relative h-8 w-8 overflow-hidden">
+              <motion.div
+                layoutId="tgd-brand-mark"
+                transition={{ type: "spring", stiffness: 210, damping: 24, mass: 0.9 }}
+                className="relative h-8 w-8 overflow-hidden"
+              >
                 <Image
                   src={settings.logoUrl || "/brand/tgd-hair-logo.png"}
                   alt={`${settings.brandName} Logo`}
@@ -155,7 +188,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
                   className="object-contain transition-transform duration-300 group-hover:scale-105"
                   preload
                 />
-              </div>
+              </motion.div>
             </Link>
 
             <form
@@ -209,9 +242,11 @@ export function Navbar({ settings, categories, collections }: NavProps) {
               <Link href="/about-us" className={navLinkClass("/about-us")}>
                 <SpinText text="About us" />
               </Link>
-              <Link href="/account" className={navLinkClass("/account")}>
-                <SpinText text="Account" />
-              </Link>
+              {isSignedIn && (
+                <Link href="/account" className={navLinkClass("/account")}>
+                  <SpinText text="Account" />
+                </Link>
+              )}
             </nav>
 
             <button
@@ -231,6 +266,15 @@ export function Navbar({ settings, categories, collections }: NavProps) {
             >
               Bag({cartCount})
             </button>
+
+            {!isSignedIn && (
+              <Link
+                href="/account"
+                className="group inline-flex items-center px-4 py-1.5 bg-[#07111F] text-white hover:bg-[#07111F]/85 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors"
+              >
+                <SpinText text="Sign in" />
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -269,7 +313,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
                               onClick={() => setMegaOpen(false)}
                               className="group flex items-center justify-between py-2 text-sm font-medium text-[#07111F]/80 hover:text-[#07111F] border-b border-transparent hover:border-[#E4EAF2] transition-colors"
                             >
-                              <span>{cat.name}</span>
+                              <SpinText text={cat.name} />
                               <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                             </Link>
                           </li>
@@ -297,7 +341,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
                               onClick={() => setMegaOpen(false)}
                               className="group flex items-center justify-between py-2 text-sm font-medium text-[#07111F]/80 hover:text-[#07111F] border-b border-transparent hover:border-[#E4EAF2] transition-colors"
                             >
-                              <span>{col.name}</span>
+                              <SpinText text={col.name} />
                               <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                             </Link>
                           </li>
@@ -566,7 +610,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
                   onClick={() => setMobileOpen(false)}
                   className="px-3.5 py-2.5 rounded-none hover:bg-white/10 transition-colors"
                 >
-                  Account &amp; Orders
+                  {isSignedIn ? "Account & Orders" : "Sign In"}
                 </Link>
                 <Link
                   href="/track-order"

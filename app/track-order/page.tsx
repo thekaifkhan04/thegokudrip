@@ -71,14 +71,16 @@ export default function TrackOrderPage() {
   };
 
   return (
-    <div className="bg-[var(--theme-bg)] min-h-[70vh] py-12 px-4 sm:px-6 lg:px-10">
+    <div className="bg-white text-[#07111F] min-h-[70vh] py-12 sm:py-16 px-5 sm:px-8 lg:px-10">
       <div className="max-w-3xl mx-auto space-y-8">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)]">
+        <div className="pb-6 border-b border-[#E4EAF2]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
             Shipment &amp; Order Status
           </p>
-          <h1 className="tgd-display-page mt-1.5">Track My Order</h1>
-          <p className="text-sm text-[var(--theme-muted)] mt-1">
+          <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em]">
+            Track My Order
+          </h1>
+          <p className="text-sm text-[#7D8795] mt-2">
             Enter your TGD order number and the email address used at checkout.
           </p>
         </div>

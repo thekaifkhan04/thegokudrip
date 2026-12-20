@@ -285,24 +285,35 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
   if (cart.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
-        <h1 className="tgd-display-page">Your Checkout Bag Is Empty</h1>
-        <p className="text-sm text-[var(--theme-muted)]">
-          Add items from the store before proceeding to checkout.
-        </p>
-        <Link href="/shop" className="inline-block tgd-btn-primary px-7 py-3.5 text-xs">
-          Shop Streetwear
-        </Link>
+      <div className="bg-[#F5F8FC] min-h-[70vh] flex items-center justify-center px-4 py-20">
+        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-10 sm:p-14 text-center space-y-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
+            Checkout
+          </p>
+          <h1 className="tgd-display-page">Your Checkout Bag Is Empty</h1>
+          <p className="text-sm text-[#7D8795]">
+            Add items from the store before proceeding to checkout.
+          </p>
+          <Link href="/shop" className="inline-block tgd-btn-primary px-8 py-3.5 text-xs uppercase tracking-[0.16em]">
+            Shop Streetwear
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-[var(--theme-surface)] min-h-screen py-10 px-4 sm:px-6 lg:px-10">
+    <div className="bg-[#F5F8FC] min-h-screen py-10 sm:py-14 px-4 sm:px-6 lg:px-10">
       <div className="max-w-6xl mx-auto space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E4EAF2] pb-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)]">
+            <Link
+              href="/cart"
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7D8795] hover:text-[#07111F] transition-colors mb-3"
+            >
+              ← Back to Bag
+            </Link>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
               Secure Checkout
             </p>
             <h1 className="tgd-display-page mt-1.5">
@@ -310,17 +321,17 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium text-[var(--theme-muted)]">
-            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
-              1. Details
+          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D8795]">
+            <span className="rounded-none bg-white border border-[#07111F] px-3 py-1.5 text-[#07111F]">
+              01 Details
             </span>
             <span>→</span>
-            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
-              2. Shipping
+            <span className="rounded-none bg-white border border-[#E4EAF2] px-3 py-1.5 text-[#07111F]">
+              02 Shipping
             </span>
             <span>→</span>
-            <span className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] px-3 py-1.5 text-[var(--theme-text)]">
-              3. Payment
+            <span className="rounded-none bg-white border border-[#E4EAF2] px-3 py-1.5 text-[#07111F]">
+              03 Payment
             </span>
           </div>
         </div>
@@ -328,11 +339,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* LEFT */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
-              <h2 className="font-bold text-base">1. Customer Details</h2>
+            <div className="rounded-none bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-6 sm:p-8 space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3.5">
+                <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  01 / Customer Details
+                </h2>
+                <span className="text-[10px] uppercase tracking-[0.14em] text-[#7D8795]">
+                  Required *
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium mb-1.5">Full Name *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Full Name *</label>
                   <input
                     {...register("fullName")}
                     className="tgd-input w-full px-3.5 py-2.5 text-sm"
@@ -344,7 +362,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">Email Address *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Email Address *</label>
                   <input
                     type="email"
                     {...register("email")}
@@ -357,7 +375,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">Mobile Number (India) *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Mobile Number (India) *</label>
                   <input
                     type="tel"
                     {...register("phone")}
@@ -371,11 +389,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
             </div>
 
-            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
-              <h2 className="font-bold text-base">2. Shipping Address</h2>
+            <div className="rounded-none bg-white border border-[#E4EAF2] p-6 sm:p-8 space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3.5">
+                <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  02 / Shipping Address
+                </h2>
+                <span className="text-[10px] uppercase tracking-[0.14em] text-[#7D8795]">
+                  Domestic Delivery
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">House / Flat No. *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">House / Flat No. *</label>
                   <input {...register("houseNumber")} className="tgd-input w-full px-3.5 py-2.5 text-sm" />
                   {errors.houseNumber && (
                     <p className="text-xs text-red-600 mt-1">{errors.houseNumber.message}</p>
@@ -383,7 +408,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">PIN Code *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">PIN Code *</label>
                   <input
                     {...register("pinCode")}
                     maxLength={6}
@@ -396,7 +421,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium mb-1.5">Street / Locality *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Street / Locality *</label>
                   <input {...register("street")} className="tgd-input w-full px-3.5 py-2.5 text-sm" />
                   {errors.street && (
                     <p className="text-xs text-red-600 mt-1">{errors.street.message}</p>
@@ -404,12 +429,12 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium mb-1.5">Landmark (Optional)</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Landmark (Optional)</label>
                   <input {...register("landmark")} className="tgd-input w-full px-3.5 py-2.5 text-sm" />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">City *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">City *</label>
                   <input {...register("city")} className="tgd-input w-full px-3.5 py-2.5 text-sm" />
                   {errors.city && (
                     <p className="text-xs text-red-600 mt-1">{errors.city.message}</p>
@@ -417,7 +442,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5">State *</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">State *</label>
                   <input {...register("state")} className="tgd-input w-full px-3.5 py-2.5 text-sm" />
                   {errors.state && (
                     <p className="text-xs text-red-600 mt-1">{errors.state.message}</p>
@@ -425,7 +450,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium mb-1.5">Delivery Note (Optional)</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#07111F] mb-2">Delivery Note (Optional)</label>
                   <input
                     type="text"
                     value={notes}
@@ -437,15 +462,22 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
             </div>
 
-            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-4">
-              <h2 className="font-bold text-base">3. Payment Method</h2>
+            <div className="rounded-none bg-white border border-[#E4EAF2] p-6 sm:p-8 space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3.5">
+                <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  03 / Payment Method
+                </h2>
+                <span className="text-[10px] uppercase tracking-[0.14em] text-[#7D8795]">
+                  256-Bit Encrypted
+                </span>
+              </div>
 
               <div className="space-y-3">
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-none border cursor-pointer transition-colors ${
+                  className={`flex items-start gap-3.5 p-4 rounded-none border cursor-pointer transition-colors ${
                     paymentMethod === "RAZORPAY"
-                      ? "border-[var(--theme-primary)] bg-[var(--theme-surface)]"
-                      : "border-[var(--theme-border)]"
+                      ? "border-[#07111F] bg-[#F5F8FC]"
+                      : "border-[#E4EAF2] bg-white hover:border-[#07111F]/40"
                   }`}
                 >
                   <input
@@ -453,18 +485,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                     name="paymentMethod"
                     checked={paymentMethod === "RAZORPAY"}
                     onChange={() => setPaymentMethod("RAZORPAY")}
-                    className="mt-1 accent-[var(--theme-primary)]"
+                    className="mt-1 accent-[#07111F]"
                   />
                   <div className="flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm">
+                      <span className="font-semibold text-sm text-[#07111F]">
                         Online Payment (Razorpay — UPI, Cards, NetBanking)
                       </span>
                       <span
-                        className={`rounded-none text-[10px] font-semibold px-2 py-0.5 ${
+                        className={`rounded-none text-[10px] font-bold uppercase tracking-[0.12em] px-2.5 py-0.5 ${
                           settings.razorpayEnabled
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-[#07111F] text-white"
+                            : "bg-[#F4F4F5] text-[#7D8795] border border-[#E4EAF2]"
                         }`}
                       >
                         {settings.razorpayEnabled
@@ -472,7 +504,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                           : "Pending Activation"}
                       </span>
                     </div>
-                    <p className="text-xs text-[var(--theme-muted)] mt-1">
+                    <p className="text-xs text-[#7D8795] mt-1">
                       {settings.razorpayEnabled
                         ? "Pay securely via Razorpay Checkout with server-side HMAC verification."
                         : "Razorpay gateway credentials have not been activated on the server yet."}
@@ -482,10 +514,10 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
                 {settings.codEnabled && (
                   <label
-                    className={`flex items-start gap-3 p-4 rounded-none border cursor-pointer transition-colors ${
+                    className={`flex items-start gap-3.5 p-4 rounded-none border cursor-pointer transition-colors ${
                       paymentMethod === "COD"
-                        ? "border-[var(--theme-primary)] bg-[var(--theme-surface)]"
-                        : "border-[var(--theme-border)]"
+                        ? "border-[#07111F] bg-[#F5F8FC]"
+                        : "border-[#E4EAF2] bg-white hover:border-[#07111F]/40"
                     }`}
                   >
                     <input
@@ -493,11 +525,11 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                       name="paymentMethod"
                       checked={paymentMethod === "COD"}
                       onChange={() => setPaymentMethod("COD")}
-                      className="mt-1 accent-[var(--theme-primary)]"
+                      className="mt-1 accent-[#07111F]"
                     />
                     <div>
-                      <span className="font-semibold text-sm">Cash on Delivery (COD)</span>
-                      <p className="text-xs text-[var(--theme-muted)] mt-1">
+                      <span className="font-semibold text-sm text-[#07111F]">Cash on Delivery (COD)</span>
+                      <p className="text-xs text-[#7D8795] mt-1">
                         Pay in cash or UPI upon delivery at your doorstep.
                       </p>
                     </div>
@@ -506,7 +538,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
 
               {!settings.razorpayEnabled && !settings.codEnabled && (
-                <div className="rounded-none bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900">
+                <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 text-xs text-[#07111F]">
                   Checkout is currently in pre-launch mode: neither Razorpay API keys nor Cash on Delivery are enabled yet.
                 </div>
               )}
@@ -515,29 +547,33 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
           {/* RIGHT: Sticky Order Summary */}
           <div className="lg:col-span-5">
-            <div className="rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-6 space-y-5 sticky top-24">
-              <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base">
-                  Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+            <div className="rounded-none bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-6 sm:p-8 space-y-5 sticky top-24">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3.5">
+                <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#07111F]">
+                  Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)})
                 </h2>
-                <Lock className="w-4 h-4 text-[var(--theme-primary)]" />
+                <Lock className="w-4 h-4 text-[#07111F]" />
               </div>
 
-              <div className="divide-y divide-[var(--theme-border)] max-h-72 overflow-y-auto pr-1">
+              <div className="divide-y divide-[#E4EAF2]">
                 {cart.map((item) => (
-                  <div key={item.variantId} className="py-3 flex items-center gap-3">
-                    <div className="relative w-14 h-16 rounded-none bg-[var(--theme-surface)] overflow-hidden flex-shrink-0">
+                  <div key={item.variantId} className="py-4 first:pt-1 last:pb-1 flex items-start gap-3.5">
+                    <div className="relative w-14 h-[72px] rounded-none bg-[#F4F4F5] border border-[#E4EAF2] overflow-hidden flex-shrink-0">
                       {item.image && (
                         <Image src={item.image} alt={item.name} fill sizes="56px" className="object-cover" />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold line-clamp-1">{item.name}</p>
-                      <p className="text-[11px] text-[var(--theme-muted)]">
-                        {item.size} · Qty {item.quantity}
+                    <div className="flex-1 min-w-0 pt-0.5">
+                      <p className="text-xs font-semibold text-[#07111F] leading-snug line-clamp-2">
+                        {item.name}
+                      </p>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#7D8795] mt-1">
+                        Size {item.size} · {item.quantity} × {formatINR(item.price)}
                       </p>
                     </div>
-                    <p className="text-xs font-bold">{formatINR(item.price * item.quantity)}</p>
+                    <p className="text-xs font-bold text-[#07111F] tabular-nums pt-0.5">
+                      {formatINR(item.price * item.quantity)}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -557,34 +593,36 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                     setCouponCode(cleaned);
                     refreshQuote(cleaned);
                   }}
-                  className="tgd-btn-secondary px-4 text-xs"
+                  className="tgd-btn-secondary px-5 text-[11px] font-bold uppercase tracking-[0.14em]"
                 >
                   Apply
                 </button>
               </div>
               {quote?.couponMessage && (
-                <p className="text-xs text-emerald-700 font-semibold">{quote.couponMessage}</p>
+                <p className="text-xs text-[#07111F] font-semibold bg-[#F5F8FC] border border-[#E4EAF2] px-3 py-2">
+                  {quote.couponMessage}
+                </p>
               )}
               {quoteError && <p className="text-xs text-red-600">{quoteError}</p>}
 
-              <div className="border-t border-[var(--theme-border)] pt-4 space-y-2 text-sm">
+              <div className="border-t border-[#E4EAF2] pt-4 space-y-2.5 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-[var(--theme-muted)]">Subtotal</span>
-                  <span>
+                  <span className="text-[#7D8795]">Subtotal</span>
+                  <span className="font-medium text-[#07111F] tabular-nums">
                     {formatINR(
                       quote?.subtotal ?? cart.reduce((acc, i) => acc + i.price * i.quantity, 0),
                     )}
                   </span>
                 </div>
                 {quote && quote.discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-700">
+                  <div className="flex justify-between text-[#07111F] font-medium">
                     <span>Discount</span>
-                    <span>-{formatINR(quote.discountAmount)}</span>
+                    <span className="tabular-nums">-{formatINR(quote.discountAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-[var(--theme-muted)]">Shipping</span>
-                  <span>
+                  <span className="text-[#7D8795]">Shipping</span>
+                  <span className="font-medium text-[#07111F]">
                     {quote
                       ? quote.shippingCharge === 0
                         ? "FREE"
@@ -596,13 +634,13 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 </div>
                 {quote && quote.taxAmount > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-[var(--theme-muted)]">Taxes</span>
-                    <span>{formatINR(quote.taxAmount)}</span>
+                    <span className="text-[#7D8795]">Taxes</span>
+                    <span className="font-medium text-[#07111F] tabular-nums">{formatINR(quote.taxAmount)}</span>
                   </div>
                 )}
-                <div className="flex justify-between border-t border-[var(--theme-border)] pt-3 font-bold text-lg">
-                  <span>Final Total</span>
-                  <span>
+                <div className="flex justify-between border-t border-[#E4EAF2] pt-3.5 font-bold text-lg text-[#07111F]">
+                  <span className="font-display text-xs uppercase tracking-[0.14em] self-center">Final Total</span>
+                  <span className="tabular-nums">
                     {formatINR(
                       quote?.totalAmount ??
                         cart.reduce((acc, i) => acc + i.price * i.quantity, 0),
@@ -614,7 +652,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               <button
                 type="submit"
                 disabled={submitting || (!settings.razorpayEnabled && !settings.codEnabled)}
-                className="w-full tgd-btn-primary py-3.5 text-sm disabled:opacity-50"
+                className="w-full tgd-btn-primary py-4 text-xs font-bold uppercase tracking-[0.18em] disabled:opacity-50"
               >
                 {submitting
                   ? "Processing..."
@@ -623,32 +661,34 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                     : "Pay & Place Order"}
               </button>
 
-              <div className="space-y-2 text-[11px] text-[var(--theme-muted)] pt-1">
-                <p className="flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5 text-[var(--theme-primary)]" />
+              <div className="space-y-2.5 text-[11px] text-[#7D8795] pt-2 border-t border-[#E4EAF2]">
+                <p className="flex items-center gap-2">
+                  <Truck className="w-3.5 h-3.5 text-[#07111F] flex-shrink-0" />
                   {settings.estimatedDeliveryDays
                     ? `Estimated delivery: ${settings.estimatedDeliveryDays}`
                     : "Standard domestic courier delivery across India."}
                 </p>
-                <p className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" />
-                  By placing an order, you agree to our{" "}
-                  <Link href="/terms-and-conditions" className="underline">
-                    Terms
-                  </Link>
-                  ,{" "}
-                  <Link href="/shipping-policy" className="underline">
-                    Shipping
-                  </Link>
-                  ,{" "}
-                  <Link href="/return-policy" className="underline">
-                    Return
-                  </Link>{" "}
-                  &amp;{" "}
-                  <Link href="/privacy-policy" className="underline">
-                    Privacy
-                  </Link>{" "}
-                  policies.
+                <p className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#07111F] flex-shrink-0 mt-0.5" />
+                  <span>
+                    By placing an order, you agree to our{" "}
+                    <Link href="/terms-and-conditions" className="underline hover:text-[#07111F]">
+                      Terms
+                    </Link>
+                    ,{" "}
+                    <Link href="/shipping-policy" className="underline hover:text-[#07111F]">
+                      Shipping
+                    </Link>
+                    ,{" "}
+                    <Link href="/return-policy" className="underline hover:text-[#07111F]">
+                      Return
+                    </Link>{" "}
+                    &amp;{" "}
+                    <Link href="/privacy-policy" className="underline hover:text-[#07111F]">
+                      Privacy
+                    </Link>{" "}
+                    policies.
+                  </span>
                 </p>
               </div>
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -123,6 +123,21 @@ export function Footer({
   categories: { name: string; slug: string }[];
 }) {
   const pathname = usePathname();
+  if (pathname?.startsWith("/admin")) {
+    return null;
+  }
+  return <FooterContent settings={settings} categories={categories} pathname={pathname} />;
+}
+
+function FooterContent({
+  settings,
+  categories,
+  pathname,
+}: {
+  settings: PublicSiteSettings;
+  categories: { name: string; slug: string }[];
+  pathname: string | null;
+}) {
   const prefersReducedMotion = useReducedMotion();
   const footerRef = useRef<HTMLElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
@@ -136,13 +151,28 @@ export function Footer({
     target: footerRef,
     offset: ["start end", "end end"],
   });
+  const [navbarHiddenAtCta, setNavbarHiddenAtCta] = useState(false);
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
 
-  if (pathname?.startsWith("/admin")) {
-    return null;
-  }
+  useEffect(() => {
+    if (pathname !== "/") {
+      setNavbarHiddenAtCta(false);
+      return;
+    }
+    const check = () => {
+      const campaign = document.getElementById("tgd-campaign-cta");
+      setNavbarHiddenAtCta(campaign ? campaign.getBoundingClientRect().top <= 64 : false);
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, [pathname]);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -256,7 +286,7 @@ export function Footer({
     "text-white/45 hover:text-white transition-colors";
 
   return (
-    <footer ref={footerRef} className="relative z-10 bg-black text-white overflow-hidden">
+    <footer ref={footerRef} className="relative z-30 bg-black text-white">
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 pt-8 pb-6 sm:pt-12 sm:pb-8">
         {/* Borderless Minimal Dark Bento Layout */}
         <div className="bg-black">
@@ -367,15 +397,23 @@ export function Footer({
                 from={{ x: 64, y: 36, scale: 1.45, rotate: 10 }}
                 endAt={0.88}
               >
-                <div className="relative w-28 h-28 opacity-85">
+                <motion.div
+                  layoutId={
+                    !prefersReducedMotion && navbarHiddenAtCta
+                      ? "tgd-brand-mark"
+                      : undefined
+                  }
+                  transition={{ type: "spring", stiffness: 190, damping: 22, mass: 0.95 }}
+                  className="relative w-44 h-44 xl:w-52 xl:h-52 opacity-90"
+                >
                   <Image
                     src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
                     alt={settings.brandName}
                     fill
-                    sizes="112px"
+                    sizes="208px"
                     className="object-contain brightness-0 invert"
                   />
-                </div>
+                </motion.div>
               </FooterScatterItem>
             </div>
           </div>

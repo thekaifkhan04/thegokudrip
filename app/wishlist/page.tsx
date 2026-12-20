@@ -26,23 +26,47 @@ export default function WishlistPage() {
   const saved = products.filter((p) => wishlistIds.includes(p.id));
 
   return (
-    <div className="bg-[var(--theme-bg)] min-h-[60vh]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12">
+    <div className="bg-white text-[#07111F] min-h-[65vh]">
+      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E4EAF2]">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795] mb-2">
+              Saved / {saved.length} {saved.length === 1 ? "Piece" : "Pieces"}
+            </p>
+            <h1 className="font-display font-bold text-2xl sm:text-3xl lg:text-4xl uppercase tracking-[0.04em] text-[#07111F]">
+              Wishlist
+            </h1>
+          </div>
+          <Link
+            href="/shop"
+            className="text-xs font-bold uppercase tracking-[0.14em] text-[#07111F] hover:opacity-65 transition-opacity"
+          >
+            Shop All →
+          </Link>
+        </div>
+
         {loading ? (
-          <p className="text-sm text-[var(--theme-muted)]">Loading your saved products...</p>
+          <p className="text-xs uppercase tracking-[0.16em] text-[#7D8795]">
+            Loading your saved products...
+          </p>
         ) : saved.length === 0 ? (
-          <div className="rounded-none border border-[var(--theme-border)] bg-[var(--theme-surface)] p-12 text-center space-y-4">
-            <ShoppingBag className="w-10 h-10 text-[var(--theme-muted)] mx-auto" />
-            <h2 className="font-bold text-xl">Your saved list is empty</h2>
-            <p className="text-sm text-[var(--theme-muted)] max-w-md mx-auto">
+          <div className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC]/60 p-12 text-center space-y-4">
+            <ShoppingBag className="w-8 h-8 text-[#7D8795] mx-auto" />
+            <h2 className="font-display font-bold text-lg uppercase tracking-[0.04em]">
+              Your Saved List Is Empty
+            </h2>
+            <p className="text-sm text-[#7D8795] max-w-md mx-auto">
               Explore our catalog of oversized tees, athletic compression gear, and utility trousers.
             </p>
-            <Link href="/shop" className="inline-block tgd-btn-primary px-7 py-3.5 text-xs">
+            <Link
+              href="/shop"
+              className="inline-block rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-7 py-3.5 text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+            >
               Explore Drops
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
             {saved.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
