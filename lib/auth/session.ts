@@ -1,0 +1,175 @@
+import crypto from "crypto";
+import { SignJWT, jwtVerify } from "jose";
+import { cookies } from "next/headers";
+import type { AdminRole } from "@prisma/client";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
+
+export const CUSTOMER_COOKIE = "tgd_customer_session";
+export const ADMIN_COOKIE = "tgd_admin_session";
+export const GUEST_CART_COOKIE = "tgd_guest_session";
+export const OAUTH_STATE_COOKIE = "tgd_oauth_state";
+
+const ephemeralSecret = crypto.randomBytes(32).toString("hex");
+
+export function getSecretKey(envName: "AUTH_SECRET" | "ADMIN_AUTH_SECRET"): Uint8Array {
+  const secret =
+    process.env[envName]?.trim() ||
+    process.env.AUTH_SECRET?.trim() ||
+    (process.env.NODE_ENV === "production" ? "" : ephemeralSecret);
+
+  if (!secret || secret.length < 16) {
+    throw new Error(`${envName} must be configured with at least 16 characters in production.`);
+  }
+
+  return new TextEncoder().encode(secret);
+}
+
+export interface CustomerTokenPayload {
+  sub: string;
+  email: string;
+  name: string;
+  type: "customer";
+}
+
+export interface AdminTokenPayload {
+  sub: string;
+  email: string;
+  name: string;
+  role: AdminRole;
+  type: "admin";
+}
+
+export async function signCustomerToken(payload: Omit<CustomerTokenPayload, "type">): Promise<string> {
+  return new SignJWT({ ...payload, type: "customer" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("14d")
+    .sign(getSecretKey("AUTH_SECRET"));
+}
+
+export async function signAdminToken(payload: Omit<AdminTokenPayload, "type">): Promise<string> {
+  return new SignJWT({ ...payload, type: "admin" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("12h")
+    .sign(getSecretKey("ADMIN_AUTH_SECRET"));
+}
+
+export async function verifyCustomerToken(token: string): Promise<CustomerTokenPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey("AUTH_SECRET"));
+    if (payload.type !== "customer" || typeof payload.sub !== "string") {
+      return null;
+    }
+    return payload as unknown as CustomerTokenPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyAdminToken(token: string): Promise<AdminTokenPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey("ADMIN_AUTH_SECRET"));
+    if (payload.type !== "admin" || typeof payload.sub !== "string") {
+      return null;
+    }
+    return payload as unknown as AdminTokenPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function getCustomerSession(): Promise<CustomerTokenPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(CUSTOMER_COOKIE)?.value;
+  if (!token) return null;
+  const decoded = await verifyCustomerToken(token);
+  if (!decoded) return null;
+
+  if (isDatabaseConfigured()) {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.sub },
+        select: { id: true, email: true, name: true, isActive: true },
+      });
+      if (!user || !user.isActive) return null;
+      return {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        type: "customer",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  return decoded;
+}
+
+export async function requireCustomerSession(): Promise<CustomerTokenPayload> {
+  const session = await getCustomerSession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  return session;
+}
+
+export async function getAdminSession(): Promise<AdminTokenPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(ADMIN_COOKIE)?.value;
+  if (!token) return null;
+  const decoded = await verifyAdminToken(token);
+  if (!decoded) return null;
+
+  if (isDatabaseConfigured()) {
+    try {
+      const admin = await prisma.adminUser.findUnique({
+        where: { id: decoded.sub },
+        select: { id: true, isActive: true, role: true, email: true, name: true },
+      });
+      if (!admin || !admin.isActive) return null;
+      return {
+        sub: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role,
+        type: "admin",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  return decoded;
+}
+
+export async function requireAdminSession(
+  allowedRoles: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"],
+): Promise<AdminTokenPayload> {
+  const session = await getAdminSession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  if (!allowedRoles.includes(session.role)) {
+    throw new Error("FORBIDDEN");
+  }
+  return session;
+}
+
+export async function getOrCreateGuestSessionId(): Promise<string> {
+  const cookieStore = await cookies();
+  const existing = cookieStore.get(GUEST_CART_COOKIE)?.value;
+  if (existing) return existing;
+  return crypto.randomUUID();
+}
+
+export function cookieOptions(maxAgeSeconds: number) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: maxAgeSeconds,
+  };
+}

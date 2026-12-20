@@ -1,26 +1,171 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --tgd-navy: #07111f;
+  --tgd-deep-blue: #0b1f3a;
+  --tgd-thunder: #1677ff;
+  --tgd-electric: #318bff;
+  --tgd-ice: #a9d3ff;
+  --tgd-white: #ffffff;
+  --tgd-offwhite: #f5f8fc;
+  --tgd-charcoal: #171b23;
+  --tgd-muted: #7d8795;
+  --tgd-border: #e4eaf2;
+
+  /* Dynamic Admin-Controllable Theme Tokens */
+  --theme-primary: #1677ff;
+  --theme-secondary: #07111f;
+  --theme-accent: #318bff;
+  --theme-bg: #ffffff;
+  --theme-surface: #f5f8fc;
+  --theme-header-bg: #ffffff;
+  --theme-text: #171b23;
+  --theme-muted: #7d8795;
+  --theme-button-bg: #1677ff;
+  --theme-button-text: #ffffff;
+  --theme-border: #e4eaf2;
+  --theme-gradient: linear-gradient(135deg, #07111f 0%, #0b1f3a 55%, #1677ff 100%);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-tgd-navy: var(--tgd-navy);
+  --color-tgd-deep-blue: var(--tgd-deep-blue);
+  --color-tgd-thunder: var(--tgd-thunder);
+  --color-tgd-electric: var(--tgd-electric);
+  --color-tgd-ice: var(--tgd-ice);
+  --color-tgd-white: var(--tgd-white);
+  --color-tgd-offwhite: var(--tgd-offwhite);
+  --color-tgd-charcoal: var(--tgd-charcoal);
+  --color-tgd-muted: var(--tgd-muted);
+  --color-tgd-border: var(--tgd-border);
+  --font-display: var(--font-bebas), "Bebas Neue", system-ui, sans-serif;
+  --font-body: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --font-display: var(--font-bebas), "Bebas Neue", system-ui, sans-serif;
+  --font-body: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-body);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+/* Reusable TGD Display Typography Scale (Bebas Neue) */
+.tgd-display-hero {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.4rem, 4.5vw, 3.85rem);
+  line-height: 0.98;
+  letter-spacing: 0.03em;
+}
+
+.tgd-display-section {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.9rem, 3.2vw, 2.85rem);
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+}
+
+.tgd-display-page {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+}
+
+/* Consistent TGD Rounded-Rectangle Button System */
+.tgd-btn-primary {
+  background-color: var(--theme-button-bg);
+  color: var(--theme-button-text);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.tgd-btn-primary:hover:not(:disabled) {
+  background-color: var(--theme-accent);
+  box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--theme-primary) 45%, transparent);
+}
+
+.tgd-btn-secondary {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.tgd-btn-secondary:hover:not(:disabled) {
+  border-color: var(--theme-primary);
+}
+
+.tgd-input {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.tgd-input:focus {
+  outline: none;
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 16%, transparent);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes tgd-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.tgd-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: tgd-marquee-scroll var(--marquee-duration, 28s) linear infinite;
+}
+
+.tgd-marquee-wrap:hover .tgd-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgd-marquee-track {
+    animation: none;
+  }
 }

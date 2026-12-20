@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
+import { requireAdminSession } from "@/lib/auth/session";
+import { DEFAULT_SITE_SETTINGS } from "@/lib/services/default-catalog";
+import { recordAdminAudit } from "@/lib/services/audit";
+import { apiError, handleAdminError } from "@/lib/utils/api-response";
+
+const settingsPatchSchema = z
+  .object({
+    brandName: z.string().trim().min(1).max(80).optional(),
+    brandIdentity: z.string().trim().min(1).max(20).optional(),
+    tagline: z.string().trim().max(160).optional(),
+    logoUrl: z.string().trim().min(1).max(500).optional(),
+    legalBusinessName: z.string().trim().max(160).nullable().optional(),
+    officialEmail: z.string().trim().email().nullable().optional().or(z.literal("")),
+    supportEmail: z.string().trim().email().nullable().optional().or(z.literal("")),
+    contactPhone: z.string().trim().max(30).nullable().optional(),
+    registeredAddress: z.string().trim().max(400).nullable().optional(),
+    operatingAddress: z.string().trim().max(400).nullable().optional(),
+    supportHours: z.string().trim().max(120).nullable().optional(),
+    gstNumber: z.string().trim().max(30).nullable().optional(),
+    cinNumber: z.string().trim().max(40).nullable().optional(),
+    governingJurisdiction: z.string().trim().max(160).nullable().optional(),
+    instagramUrl: z.string().trim().max(300).nullable().optional(),
+    twitterUrl: z.string().trim().max(300).nullable().optional(),
+    youtubeUrl: z.string().trim().max(300).nullable().optional(),
+    shippingCharge: z.number().min(0).max(5000).optional(),
+    freeShippingThreshold: z.number().min(0).max(100000).optional(),
+    estimatedProcessingDays: z.string().trim().max(60).nullable().optional(),
+    estimatedDeliveryDays: z.string().trim().max(60).nullable().optional(),
+    taxPercentage: z.number().min(0).max(50).optional(),
+    returnWindowDays: z.number().int().min(0).max(90).nullable().optional(),
+    refundProcessingDays: z.string().trim().max(60).nullable().optional(),
+    codEnabled: z.boolean().optional(),
+    heroBadge: z.string().trim().max(80).optional(),
+    heroTitle: z.string().trim().max(160).optional(),
+    heroSubtitle: z.string().trim().max(300).optional(),
+    heroCtaText: z.string().trim().max(60).optional(),
+    heroBgAccent: z.string().trim().max(30).optional(),
+    heroProductIds: z.array(z.string()).optional(),
+    marqueeEnabled: z.boolean().optional(),
+    marqueeItems: z.array(z.string().trim().max(160)).optional(),
+    marqueeSpeed: z.number().int().min(5).max(120).optional(),
+    marqueeBgColor: z.string().trim().max(30).optional(),
+    marqueeTextColor: z.string().trim().max(30).optional(),
+    wardrobeTitle: z.string().trim().max(120).optional(),
+    wardrobeSubtitle: z.string().trim().max(300).optional(),
+    wardrobeProductIds: z.array(z.string()).optional(),
+    campaignHeading: z.string().trim().max(160).optional(),
+    campaignSubheading: z.string().trim().max(300).optional(),
+    campaignCtaText: z.string().trim().max(80).optional(),
+    campaignImageUrl: z.string().trim().max(500).nullable().optional(),
+    brandStoryHeading: z.string().trim().max(160).optional(),
+    brandStoryBody: z.string().trim().max(1000).optional(),
+    newsletterHeading: z.string().trim().max(160).optional(),
+    newsletterSubheading: z.string().trim().max(300).optional(),
+    newsletterCtaText: z.string().trim().max(80).optional(),
+    themeConfig: z.record(z.string(), z.unknown()).optional(),
+    carouselSlides: z.array(z.record(z.string(), z.unknown())).optional(),
+    sizeChart: z.array(z.record(z.string(), z.unknown())).optional(),
+  })
+  .strict();
+
+export async function GET() {
+  try {
+    await requireAdminSession();
+    if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
+
+    const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+    return NextResponse.json({ ok: true, settings: settings ?? DEFAULT_SITE_SETTINGS });
+  } catch (err) {
+    return handleAdminError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
+
+    const body = (await request.json()) as Record<string, unknown>;
+    // Strip unknown client metadata keys (id, key, updatedAt, etc.) before strict validation
+    const filtered: Record<string, unknown> = {};
+    const allowedKeys = Object.keys(settingsPatchSchema.shape);
+    for (const k of allowedKeys) {
+      if (k in body) filtered[k] = body[k];
+    }
+
+    const parsed = settingsPatchSchema.safeParse(filtered);
+    if (!parsed.success) {
+      return apiError(parsed.error.issues[0]?.message || "Invalid site settings payload", 400);
+    }
+
+    const updateData = parsed.data as Record<string, unknown>;
+    const updated = await prisma.siteSettings.upsert({
+      where: { key: "default" },
+      update: updateData,
+      create: {
+        ...DEFAULT_SITE_SETTINGS,
+        ...updateData,
+      },
+    });
+
+    await recordAdminAudit({
+      admin,
+      action: "SETTINGS_UPDATE",
+      entityType: "SiteSettings",
+      entityId: updated.id,
+      summary: `Updated store settings (${Object.keys(updateData).join(", ") || "default"})`,
+      metadata: { fields: Object.keys(updateData) },
+      request,
+    });
+
+    revalidatePath("/");
+    return NextResponse.json({ ok: true, settings: updated });
+  } catch (err) {
+    return handleAdminError(err);
+  }
+}
