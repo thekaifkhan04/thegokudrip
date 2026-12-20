@@ -165,19 +165,19 @@ export function InteractiveWardrobe({
     <section
       id="wardrobe"
       aria-label="Interactive Hanging Wardrobe"
-      className="relative bg-[var(--theme-surface)] text-[var(--theme-text)] py-14 sm:py-20 border-y border-[var(--theme-border)] overflow-hidden"
+      className="relative bg-white text-[#07111F] py-16 sm:py-24 border-b border-[#E4EAF2] overflow-hidden"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#1677FF]/[0.04] to-transparent"
-      />
-
-      <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+      <div className="relative z-10 max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10">
         {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <h2 className="tgd-display-section text-[var(--theme-text)]">
-            {settings.wardrobeTitle}
-          </h2>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 mb-10 border-b border-[#E4EAF2]">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1677FF] mb-2">
+              01 / Interactive Archive
+            </p>
+            <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[#07111F]">
+              {settings.wardrobeTitle}
+            </h2>
+          </div>
 
           <WardrobeControls
             currentIndex={activeIndex}

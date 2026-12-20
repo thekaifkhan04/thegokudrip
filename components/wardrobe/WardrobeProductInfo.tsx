@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ShoppingBag } from "lucide-react";
-import { calculateDiscountPercentage, formatINR } from "@/lib/utils/format";
+import { formatINR } from "@/lib/utils/format";
 import type { ProductWithRelations } from "@/lib/services/storefront";
 
 interface WardrobeProductInfoProps {
@@ -35,48 +35,44 @@ export function WardrobeProductInfo({
     sizeVariants[0];
 
   const displayPrice = selectedVariant?.priceOverride ?? product.price;
-  const discount = calculateDiscountPercentage(displayPrice, product.compareAtPrice);
 
   return (
-    <div className="mt-7 rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] p-5 sm:p-6">
+    <div className="mt-6 pt-6 border-t border-[#E4EAF2]">
       <AnimatePresence mode="wait">
         <motion.div
           key={product.id}
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col lg:flex-row lg:items-center justify-between gap-6"
         >
-          {/* Name & Pricing */}
-          <div className="lg:col-span-5 space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--theme-primary)]">
+          {/* Left: Minimal Title & Price */}
+          <div className="space-y-1 max-w-md">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-[#7D8795]">
               {product.category.name}
-            </span>
-            <h3 className="font-bold text-xl sm:text-2xl text-[var(--theme-text)] leading-tight">
+            </p>
+            <h3 className="font-display font-bold text-sm sm:text-base uppercase tracking-[0.04em] text-[#07111F]">
               {product.name}
             </h3>
-            <div className="flex items-baseline gap-3 pt-1">
-              <span className="font-bold text-xl text-[var(--theme-text)]">
+            <div className="flex items-baseline gap-2.5 pt-0.5">
+              <span className="text-sm font-semibold text-[#07111F] tabular-nums">
                 {formatINR(displayPrice)}
               </span>
               {product.compareAtPrice && product.compareAtPrice > displayPrice && (
-                <span className="text-sm text-[var(--theme-muted)] line-through">
+                <span className="text-xs text-[#7D8795] line-through tabular-nums">
                   {formatINR(product.compareAtPrice)}
-                </span>
-              )}
-              {discount > 0 && (
-                <span className="rounded-none bg-[var(--theme-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-primary)]">
-                  Save {discount}%
                 </span>
               )}
             </div>
           </div>
 
-          {/* Available Sizes */}
-          <div className="lg:col-span-4 space-y-2">
-            <p className="text-xs font-semibold text-[var(--theme-muted)]">Select Size</p>
-            <div className="flex flex-wrap gap-2">
+          {/* Center: Minimal Inline Size Selector */}
+          <div className="flex items-center gap-4">
+            <span className="text-[11px] uppercase tracking-[0.14em] text-[#7D8795]">
+              Size
+            </span>
+            <div className="flex items-center gap-1">
               {sizeVariants.map((variant) => {
                 const outOfStock = variant.stock <= 0;
                 const active = selectedVariant?.id === variant.id;
@@ -86,12 +82,12 @@ export function WardrobeProductInfo({
                     type="button"
                     disabled={outOfStock}
                     onClick={() => onSelectVariant(variant.id)}
-                    className={`min-w-[40px] h-9 px-3 rounded-none text-xs font-semibold border transition-colors ${
+                    className={`min-w-[34px] h-8 px-2 text-xs font-medium uppercase transition-colors ${
                       outOfStock
-                        ? "border-[var(--theme-border)] text-[var(--theme-muted)] line-through opacity-50 cursor-not-allowed"
+                        ? "text-[#7D8795]/40 line-through cursor-not-allowed"
                         : active
-                          ? "bg-[#07111F] text-white border-[#07111F]"
-                          : "bg-[var(--theme-surface)] text-[var(--theme-text)] border-[var(--theme-border)] hover:border-[var(--theme-primary)]"
+                          ? "bg-[#07111F] text-white"
+                          : "text-[#07111F]/60 hover:text-[#07111F]"
                     }`}
                   >
                     {variant.size}
@@ -101,22 +97,22 @@ export function WardrobeProductInfo({
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="lg:col-span-3 flex flex-col sm:flex-row lg:justify-end gap-2.5">
+          {/* Right: Clean Minimal Actions */}
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onQuickAdd}
-              className="tgd-btn-secondary px-4 py-3 text-xs inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              className="h-10 px-5 border border-[#E4EAF2] text-[#07111F] hover:border-[#07111F] text-xs font-medium uppercase tracking-[0.1em] inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <ShoppingBag className="w-4 h-4" />
-              Add to Bag
+              <ShoppingBag className="w-3.5 h-3.5" />
+              Add to bag
             </button>
             <Link
               href={`/product/${product.slug}`}
-              className="tgd-btn-primary px-5 py-3 text-xs inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              className="h-10 px-5 bg-[#07111F] text-white hover:bg-[#1677FF] text-xs font-medium uppercase tracking-[0.1em] inline-flex items-center justify-center gap-2 transition-colors"
             >
-              View Product
-              <ArrowRight className="w-4 h-4" />
+              View
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </motion.div>
