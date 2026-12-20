@@ -16,6 +16,7 @@ import { ArrowRight, Menu, Search, ShoppingBag, X } from "lucide-react";
 import type { PublicSiteSettings, ResolvedCarouselSlide } from "@/lib/services/storefront";
 import { useStore } from "@/store/store-context";
 import { triggerMenuPageTransition } from "@/components/navigation/RouteTransitionOverlay";
+import { SpinText } from "@/components/navigation/SpinText";
 import { SlideMedia } from "./SlideMedia";
 
 const HERO_MENU_ITEMS = [
@@ -540,7 +541,7 @@ export function FeaturedCarousel({
                           )}
 
                           <span className="font-display text-xl sm:text-2xl font-bold uppercase tracking-[0.06em] group-hover:text-[#318BFF] transition-colors">
-                            {item.label}
+                            <SpinText text={item.label} />
                           </span>
 
                           {!isSelected && (

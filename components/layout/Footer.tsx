@@ -1,10 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
 import { ArrowUpRight, Mail, MapPin, Phone } from "lucide-react";
+import { SpinText } from "@/components/navigation/SpinText";
 import type { PublicSiteSettings } from "@/lib/services/storefront";
 
 function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
@@ -62,6 +70,51 @@ function YouTubeIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+function FooterScatterItem({
+  progress,
+  from,
+  endAt = 0.85,
+  className = "",
+  children,
+}: {
+  progress: MotionValue<number>;
+  from: { x: number; y: number; scale: number; rotate: number };
+  endAt?: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const prefersReducedMotion = useReducedMotion();
+  const x = useTransform(progress, [0, endAt], [from.x, 0]);
+  const y = useTransform(progress, [0, endAt], [from.y, 0]);
+  const scale = useTransform(progress, [0, endAt], [from.scale, 1]);
+  const rotate = useTransform(progress, [0, endAt], [from.rotate, 0]);
+  const opacity = useTransform(progress, [0, endAt * 0.75], [0.15, 1]);
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      style={{ x, y, scale, rotate, opacity }}
+      className={`will-change-transform origin-center ${className}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+const ITEM_SCATTER_OFFSETS = [
+  { x: -36, y: 24, scale: 1.22, rotate: -4 },
+  { x: 28, y: -22, scale: 1.18, rotate: 3.5 },
+  { x: -22, y: -30, scale: 1.26, rotate: -2.5 },
+  { x: 40, y: 28, scale: 1.2, rotate: 4 },
+  { x: -42, y: 14, scale: 1.24, rotate: 2.5 },
+  { x: 20, y: 34, scale: 1.16, rotate: -3.5 },
+  { x: 34, y: -18, scale: 1.28, rotate: 3 },
+  { x: -16, y: 38, scale: 1.19, rotate: -2 },
+];
+
 export function Footer({
   settings,
   categories,
@@ -70,6 +123,19 @@ export function Footer({
   categories: { name: string; slug: string }[];
 }) {
   const pathname = usePathname();
+  const prefersReducedMotion = useReducedMotion();
+  const footerRef = useRef<HTMLElement>(null);
+  const wordmarkRef = useRef<HTMLDivElement>(null);
+  const [spotlight, setSpotlight] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+
+  const { scrollYProgress } = useScroll({
+    target: footerRef,
+    offset: ["start end", "end end"],
+  });
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
@@ -144,10 +210,25 @@ export function Footer({
         { label: "New Arrivals", href: "/collections/latest-drops" },
         { label: "Bestsellers", href: "/collections/bestsellers" },
         { label: "Collections", href: "/collections" },
+      ],
+    },
+    {
+      heading: "Categories",
+      links: [
         ...categories.slice(0, 3).map((cat) => ({
           label: cat.name,
           href: `/shop?category=${cat.slug}`,
         })),
+        { label: "Pricing", href: "/pricing" },
+      ],
+    },
+    {
+      heading: "Support",
+      links: [
+        { label: "Track Order", href: "/track-order" },
+        { label: "Shipping Policy", href: "/shipping-policy" },
+        { label: "Return Policy", href: "/return-policy" },
+        { label: "FAQs", href: "/faqs" },
       ],
     },
     {
@@ -155,177 +236,299 @@ export function Footer({
       links: [
         { label: "About Us", href: "/about-us" },
         { label: "Contact Us", href: "/contact-us" },
-        { label: "INR Pricing", href: "/pricing" },
         { label: "My Account", href: "/account" },
-      ],
-    },
-    {
-      heading: "Support",
-      links: [
-        { label: "Shipping Policy", href: "/shipping-policy" },
-        { label: "Return Policy", href: "/return-policy" },
-        { label: "Refund Policy", href: "/refund-policy" },
-        { label: "FAQs", href: "/faqs" },
-        { label: "Track Order", href: "/track-order" },
-      ],
-    },
-    {
-      heading: "Legal",
-      links: [
         { label: "Privacy Policy", href: "/privacy-policy" },
-        { label: "Terms and Conditions", href: "/terms-and-conditions" },
-        { label: "Cancellation Policy", href: "/cancellation-policy" },
       ],
     },
   ];
 
+  const legalLinks = [
+    { label: "Terms", href: "/terms-and-conditions" },
+    { label: "Refunds", href: "/refund-policy" },
+    { label: "Cancellation", href: "/cancellation-policy" },
+  ];
+
   const navHeadingClass =
-    "text-xs font-semibold uppercase tracking-[0.16em] text-[#A9D3FF] mb-4";
-  const navLinkClass = "text-sm text-white/75 hover:text-white transition-colors";
-  const connectPillClass =
-    "group inline-flex items-center gap-2 rounded-none bg-[#0B1F3A] border border-white/15 hover:border-[#318BFF] hover:bg-[#1677FF]/15 px-3 py-2 text-xs font-medium text-white/85 hover:text-white transition-colors";
+    "text-[10px] font-semibold uppercase tracking-[0.2em] text-white/40 mb-4";
+  const navLinkClass =
+    "group inline-block text-[13px] text-white/75 hover:text-white transition-colors";
+  const connectIconClass =
+    "text-white/45 hover:text-white transition-colors";
 
   return (
-    <footer className="bg-[#07111F] text-white border-t border-white/10">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8">
-          {/* Brand + Newsletter + Connect Column */}
-          <div className="lg:col-span-4 space-y-5">
-            <Link href="/" className="inline-flex items-center gap-3 group">
-              <div className="relative w-10 h-10 rounded-none bg-white p-1 flex-shrink-0 overflow-hidden">
-                <Image
-                  src={settings.logoUrl || "/brand/tgd-hair-logo.png"}
-                  alt={settings.brandName}
-                  fill
-                  sizes="40px"
-                  className="object-contain p-0.5 transition-transform duration-300 group-hover:scale-105"
-                />
-              </div>
-              <p className="font-bold text-base tracking-tight">
-                {settings.brandName}
-              </p>
-            </Link>
-
-            <p className="text-sm text-white/70 leading-relaxed max-w-sm">
-              {settings.brandStoryBody}
-            </p>
-
-            {/* Compact Newsletter Subscription */}
-            <div id="newsletter" className="max-w-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A9D3FF] mb-2">
-                Drop Alerts &amp; Updates
-              </p>
-              <form onSubmit={handleSubscribe} className="flex gap-2">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email address"
-                  aria-label="Email address for newsletter"
-                  className="flex-1 rounded-none bg-[#0B1F3A] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-[#318BFF]"
-                />
-                <button
-                  type="submit"
-                  disabled={status === "loading"}
-                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60 whitespace-nowrap"
-                >
-                  {status === "loading" ? "..." : "Join"}
-                </button>
-              </form>
-              {feedback && (
-                <p
-                  className={`text-[11px] mt-1.5 ${
-                    status === "error" ? "text-red-400" : "text-[#A9D3FF]"
-                  }`}
-                >
-                  {feedback}
-                </p>
-              )}
-            </div>
-
-            {/* Verified Contact & Social Channels */}
-            {(hasContactInfo || socialLinks.length > 0) && (
-              <div className="max-w-sm space-y-2.5 pt-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A9D3FF]">
-                  Connect
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {settings.officialEmail && (
-                    <a
-                      href={`mailto:${settings.officialEmail}`}
-                      className={connectPillClass}
-                    >
-                      <Mail className="w-3.5 h-3.5 text-[#A9D3FF] group-hover:text-white transition-colors" />
-                      <span>{settings.officialEmail}</span>
-                    </a>
-                  )}
-                  {settings.contactPhone && (
-                    <a
-                      href={`tel:${settings.contactPhone.replace(/\s+/g, "")}`}
-                      className={connectPillClass}
-                    >
-                      <Phone className="w-3.5 h-3.5 text-[#A9D3FF] group-hover:text-white transition-colors" />
-                      <span>{settings.contactPhone}</span>
-                    </a>
-                  )}
-                  {socialLinks.map(({ key, label, ariaLabel, href, Icon }) => (
-                    <a
-                      key={key}
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={ariaLabel}
-                      className={connectPillClass}
-                    >
-                      <Icon className="w-3.5 h-3.5 text-[#A9D3FF] group-hover:text-white transition-colors" />
-                      <span>{label}</span>
-                      <ArrowUpRight className="w-3 h-3 text-white/45 group-hover:text-[#A9D3FF] transition-colors" />
-                    </a>
-                  ))}
+    <footer ref={footerRef} className="relative z-10 bg-black text-white overflow-hidden">
+      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 pt-8 pb-6 sm:pt-12 sm:pb-8">
+        {/* Borderless Minimal Dark Bento Layout */}
+        <div className="bg-black">
+          {/* Top Bar: Logo Left + Newsletter Right (each scattered individually) */}
+          <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <FooterScatterItem
+              progress={scrollYProgress}
+              from={{ x: -48, y: -26, scale: 1.35, rotate: -6 }}
+              endAt={0.78}
+            >
+              <Link href="/" aria-label={settings.brandName} className="inline-flex items-center gap-3 group">
+                <div className="relative w-7 h-7 flex-shrink-0 overflow-hidden">
+                  <Image
+                    src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
+                    alt={settings.brandName}
+                    fill
+                    sizes="28px"
+                    className="object-contain brightness-0 invert transition-transform duration-300 group-hover:scale-105"
+                  />
                 </div>
+                <span className="font-display font-bold text-xs uppercase tracking-[0.14em] text-white">
+                  {settings.brandName}
+                </span>
+              </Link>
+            </FooterScatterItem>
 
-                {settings.registeredAddress && (
-                  <p className="flex items-start gap-2 text-xs text-white/60 leading-relaxed pt-0.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#A9D3FF]/80 flex-shrink-0 mt-0.5" />
-                    <span>{settings.registeredAddress}</span>
+            <FooterScatterItem
+              progress={scrollYProgress}
+              from={{ x: 52, y: -20, scale: 1.18, rotate: 3 }}
+              endAt={0.8}
+              className="w-full sm:w-auto"
+            >
+              <div id="newsletter" className="w-full sm:w-auto">
+                <form
+                  onSubmit={handleSubscribe}
+                  className="flex items-stretch gap-2"
+                >
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email for drop alerts"
+                    aria-label="Email address for newsletter"
+                    className="w-full sm:w-60 bg-white/[0.06] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:bg-white/[0.1] rounded-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={status === "loading"}
+                    className="rounded-none bg-white text-black hover:bg-white/85 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {status === "loading" ? "..." : "Subscribe"}
+                  </button>
+                </form>
+                {feedback && (
+                  <p
+                    className={`text-[11px] mt-1.5 ${
+                      status === "error" ? "text-red-400" : "text-white/70"
+                    }`}
+                  >
+                    {feedback}
                   </p>
                 )}
               </div>
+            </FooterScatterItem>
+          </div>
+
+          {/* Middle Row: 4 Menu Columns Left + Brand Crest Right (individual item scatter) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            <div className="lg:col-span-9 py-8 lg:py-10 pr-0 lg:pr-10 grid grid-cols-2 sm:grid-cols-4 gap-8">
+              {navColumns.map((col, colIdx) => (
+                <div key={col.heading}>
+                  <FooterScatterItem
+                    progress={scrollYProgress}
+                    from={ITEM_SCATTER_OFFSETS[colIdx % ITEM_SCATTER_OFFSETS.length]}
+                    endAt={0.82}
+                  >
+                    <h3 className={navHeadingClass}>{col.heading}</h3>
+                  </FooterScatterItem>
+                  <ul className="space-y-2.5">
+                    {col.links.map((item, linkIdx) => {
+                      const scatter =
+                        ITEM_SCATTER_OFFSETS[
+                          (colIdx * 3 + linkIdx + 1) % ITEM_SCATTER_OFFSETS.length
+                        ];
+                      return (
+                        <li key={`${col.heading}-${item.href}`}>
+                          <FooterScatterItem
+                            progress={scrollYProgress}
+                            from={scatter}
+                            endAt={0.88}
+                          >
+                            <Link href={item.href} className={navLinkClass}>
+                              <SpinText text={item.label} />
+                            </Link>
+                          </FooterScatterItem>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden lg:flex lg:col-span-3 items-center justify-center p-8">
+              <FooterScatterItem
+                progress={scrollYProgress}
+                from={{ x: 64, y: 36, scale: 1.45, rotate: 10 }}
+                endAt={0.88}
+              >
+                <div className="relative w-28 h-28 opacity-85">
+                  <Image
+                    src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
+                    alt={settings.brandName}
+                    fill
+                    sizes="112px"
+                    className="object-contain brightness-0 invert"
+                  />
+                </div>
+              </FooterScatterItem>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Copyright & Legal Left + Socials Right */}
+          <div className="py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <FooterScatterItem
+              progress={scrollYProgress}
+              from={{ x: -32, y: 24, scale: 1.14, rotate: -2 }}
+              endAt={0.92}
+            >
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em] text-white/45">
+                <span>
+                  © {new Date().getFullYear()} {settings.brandName}
+                </span>
+                {legalLinks.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="group inline-block hover:text-white transition-colors"
+                  >
+                    <SpinText text={item.label} />
+                  </Link>
+                ))}
+              </div>
+            </FooterScatterItem>
+
+            {(hasContactInfo || socialLinks.length > 0) && (
+              <FooterScatterItem
+                progress={scrollYProgress}
+                from={{ x: 38, y: 22, scale: 1.24, rotate: 4 }}
+                endAt={0.92}
+              >
+                <div className="flex items-center gap-4">
+                {settings.officialEmail && (
+                  <a
+                    href={`mailto:${settings.officialEmail}`}
+                    aria-label="Email"
+                    className={connectIconClass}
+                  >
+                    <Mail className="w-4 h-4" />
+                  </a>
+                )}
+                {settings.contactPhone && (
+                  <a
+                    href={`tel:${settings.contactPhone.replace(/\s+/g, "")}`}
+                    aria-label="Phone"
+                    className={connectIconClass}
+                  >
+                    <Phone className="w-4 h-4" />
+                  </a>
+                )}
+                {socialLinks.map(({ key, ariaLabel, href, Icon }) => (
+                  <a
+                    key={key}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={ariaLabel}
+                    className={connectIconClass}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </a>
+                ))}
+              </div>
+              </FooterScatterItem>
             )}
           </div>
-
-          {/* Consistent 4-Column Navigation */}
-          <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-8">
-            {navColumns.map((col) => (
-              <div key={col.heading}>
-                <h3 className={navHeadingClass}>{col.heading}</h3>
-                <ul className="space-y-2.5">
-                  {col.links.map((item) => (
-                    <li key={`${col.heading}-${item.href}`}>
-                      <Link href={item.href} className={navLinkClass}>
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/55">
-          <p>
-            © {new Date().getFullYear()} {settings.brandName}
-            {settings.legalBusinessName ? ` (${settings.legalBusinessName})` : ""}. All rights reserved.
-          </p>
-          <p>
-            <a href="https://www.thegokudrip.com" className="hover:text-[#A9D3FF] transition-colors">
-              www.thegokudrip.com
-            </a>
-          </p>
-        </div>
+      </div>
+
+      {/* Full-Width 100vw Outlined Wordmark with Bottom 1/4 Clipped + Cursor Spotlight & Scroll Rise */}
+      <div
+        ref={wordmarkRef}
+        aria-hidden="true"
+        onMouseMove={(e) => {
+          if (prefersReducedMotion || !wordmarkRef.current) return;
+          const rect = wordmarkRef.current.getBoundingClientRect();
+          setSpotlight({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            active: true,
+          });
+        }}
+        onMouseLeave={() => setSpotlight((s) => ({ ...s, active: false }))}
+        className="relative w-full select-none overflow-hidden text-center"
+      >
+        <motion.p
+          initial={prefersReducedMotion ? false : { y: "48%", opacity: 0.35 }}
+          whileInView={{ y: "25%", opacity: 1 }}
+          viewport={{ once: false, amount: 0.2 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          className="font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap will-change-transform"
+          style={{
+            color: "rgba(255, 255, 255, 0.02)",
+            WebkitTextStroke: "1px rgba(255, 255, 255, 0.14)",
+          }}
+        >
+          {settings.brandName}
+        </motion.p>
+
+        {/* Ambient Diagonal Highlight Sweep */}
+        {!prefersReducedMotion && (
+          <motion.p
+            initial={{ y: "48%" }}
+            whileInView={{ y: "25%" }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap"
+          >
+            <motion.span
+              animate={{
+                backgroundPosition: ["200% 0%", "-200% 0%"],
+              }}
+              transition={{
+                duration: 3.4,
+                repeat: Infinity,
+                repeatDelay: 2.8,
+                ease: "easeInOut",
+              }}
+              className="inline-block w-full bg-clip-text text-transparent"
+              style={{
+                backgroundImage:
+                  "linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.42) 50%, transparent 65%)",
+                backgroundSize: "200% 100%",
+              }}
+            >
+              {settings.brandName}
+            </motion.span>
+          </motion.p>
+        )}
+
+        {/* Cursor-Following Illuminated Layer */}
+        {!prefersReducedMotion && (
+          <motion.p
+            initial={{ y: "48%" }}
+            whileInView={{ y: "25%" }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap transition-opacity duration-300"
+            style={{
+              color: "rgba(255, 255, 255, 0.16)",
+              WebkitTextStroke: "1px rgba(255, 255, 255, 0.78)",
+              filter: "drop-shadow(0 0 18px rgba(255, 255, 255, 0.22))",
+              opacity: spotlight.active ? 1 : 0,
+              maskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
+              WebkitMaskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
+            }}
+          >
+            {settings.brandName}
+          </motion.p>
+        )}
       </div>
     </footer>
   );

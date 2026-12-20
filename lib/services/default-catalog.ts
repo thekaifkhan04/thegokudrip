@@ -69,7 +69,7 @@ export const DEFAULT_SITE_SETTINGS = {
   campaignSubheading:
     "Heavyweight drop-shoulder tees, sculpted compression gear, and wide-leg utility trousers built with TGD discipline.",
   campaignCtaText: "EXPLORE THE TGD WORLD",
-  campaignImageUrl: "/brand/tgd-world-banner.webp",
+  campaignImageUrl: "/images/campaign/tgd-world-v2.jpg",
   brandStoryHeading: "BUILT DIFFERENT. WORN DIFFERENT.",
   brandStoryBody:
     "THE GOKU DRIP blends anime energy with contemporary streetwear proportions—designed for people who train hard, dress with intent, and refuse generic basics.",
@@ -299,21 +299,21 @@ export const SEED_CATEGORIES = [
     name: "Oversized T-shirts",
     slug: "oversized-t-shirts",
     description: "Drop-shoulder heavyweight anime streetwear tees with bold back prints.",
-    imageUrl: "/images/products/goku-ronin-tee.webp",
+    imageUrl: "/images/categories/cat-oversized.jpg",
     sortOrder: 1,
   },
   {
     name: "Compression T-shirts",
     slug: "compression-t-shirts",
     description: "Second-skin athletic compression tops built for intense training sessions.",
-    imageUrl: "/images/products/apex-compression-white.webp",
+    imageUrl: "/images/categories/cat-compression.jpg",
     sortOrder: 2,
   },
   {
     name: "Oversized Trousers",
     slug: "oversized-trousers",
     description: "Wide-leg urban performance trousers with TGD embroidery and utility flow.",
-    imageUrl: "/images/products/tgd-black-trouser.webp",
+    imageUrl: "/images/categories/cat-trousers.jpg",
     sortOrder: 3,
   },
 ];

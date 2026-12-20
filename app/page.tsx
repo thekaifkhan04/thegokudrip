@@ -5,6 +5,7 @@ import { InteractiveWardrobe } from "@/components/wardrobe/InteractiveWardrobe";
 import { LatestDropsSection } from "@/components/home/LatestDropsSection";
 import {
   CampaignWorldSection,
+  FaqSection,
   ShopByCategorySection,
 } from "@/components/home/HomepageSections";
 
@@ -41,8 +42,16 @@ export default async function HomePage() {
         {/* SECTION 5: SHOP BY CATEGORY */}
         <ShopByCategorySection categories={data.categories} />
 
-        {/* SECTION 6: ONE PREMIUM TGD CAMPAIGN SECTION */}
-        <CampaignWorldSection settings={data.settings} />
+        {/* SECTION 6: STICKY FAQ ACCORDION */}
+        <FaqSection settings={data.settings} />
+
+        {/* SECTION 7: FULL-BLEED CAMPAIGN CTA (slides over sticky FAQ & blends into Footer) */}
+        <div
+          id="tgd-campaign-cta"
+          className="relative z-10 bg-black shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+        >
+          <CampaignWorldSection settings={data.settings} />
+        </div>
       </div>
     </>
   );

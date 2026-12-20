@@ -63,8 +63,8 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
   };
 
   return (
-    <article className="group flex flex-col rounded-none bg-[var(--theme-bg)] border border-[var(--theme-border)] hover:border-[var(--theme-primary)] transition-colors duration-200 overflow-hidden">
-      <div className="relative aspect-[4/5] bg-[var(--theme-surface)] overflow-hidden">
+    <article className="group flex flex-col rounded-none bg-white">
+      <div className="relative aspect-[4/5] bg-[#F5F8FC] overflow-hidden">
         <Link href={`/product/${product.slug}`} className="block w-full h-full">
           <Image
             src={primaryImage}
@@ -78,7 +78,7 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
         {/* Single Clean Status Label */}
         {(product.isNewArrival || product.isBestseller) && (
           <div className="absolute top-3 left-3 pointer-events-none">
-            <span className="inline-block rounded-none bg-[#07111F]/88 text-white text-[11px] font-semibold px-2.5 py-1">
+            <span className="inline-block rounded-none bg-[#07111F]/90 text-white text-[10px] font-bold uppercase tracking-[0.12em] px-2.5 py-1">
               {product.isNewArrival ? "New Drop" : "Bestseller"}
             </span>
           </div>
@@ -126,17 +126,17 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
       </div>
 
       {/* Essential Info Only: Product Name & Price */}
-      <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+      <div className="pt-3.5 pb-1 flex-1 flex flex-col justify-between gap-1.5">
         <Link
           href={`/product/${product.slug}`}
-          className="font-semibold text-sm sm:text-[15px] text-[var(--theme-text)] leading-snug hover:text-[var(--theme-primary)] transition-colors line-clamp-2"
+          className="font-medium text-xs sm:text-[13px] text-[#07111F] leading-snug hover:text-[#1677FF] transition-colors line-clamp-2"
         >
           {product.name}
         </Link>
 
-        <div className="flex items-baseline justify-between gap-2 pt-0.5">
+        <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <span className="font-bold text-base text-[var(--theme-text)]">
+            <span className="font-semibold text-sm text-[#07111F] tabular-nums">
               {formatINR(product.price)}
             </span>
             {product.compareAtPrice && product.compareAtPrice > product.price && (

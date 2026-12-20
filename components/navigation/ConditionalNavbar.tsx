@@ -38,12 +38,14 @@ export function ConditionalNavbar({
 
     const checkPosition = () => {
       const target = document.getElementById("tgd-post-hero");
+      const campaign = document.getElementById("tgd-campaign-cta");
       if (!target) {
         setShowOnHome(window.scrollY > window.innerHeight - 10);
         return;
       }
-      const rect = target.getBoundingClientRect();
-      setShowOnHome(rect.top <= 2);
+      const postHeroAtTop = target.getBoundingClientRect().top <= 2;
+      const campaignAtTop = campaign ? campaign.getBoundingClientRect().top <= 64 : false;
+      setShowOnHome(postHeroAtTop && !campaignAtTop);
     };
 
     checkPosition();

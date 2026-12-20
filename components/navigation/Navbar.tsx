@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/store/store-context";
+import { SpinText } from "@/components/navigation/SpinText";
 import type { PublicSiteSettings } from "@/lib/services/storefront";
 
 interface NavProps {
@@ -117,7 +118,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
 
   const navLinkClass = (href: string) => {
     const active = href === "/" ? pathname === "/" : pathname?.startsWith(href);
-    return `text-[13px] font-medium tracking-[-0.01em] transition-colors ${
+    return `group inline-flex items-center text-[13px] font-medium tracking-[-0.01em] transition-colors ${
       active ? "text-[#07111F]" : "text-[#07111F]/70 hover:text-[#07111F]"
     }`;
   };
@@ -198,18 +199,18 @@ export function Navbar({ settings, categories, collections }: NavProps) {
                   onClick={() => setMegaOpen(false)}
                   className={navLinkClass("/shop")}
                 >
-                  Shop all
+                  <SpinText text="Shop all" />
                 </Link>
               </div>
 
               <Link href="/collections" className={navLinkClass("/collections")}>
-                Collections
+                <SpinText text="Collections" />
               </Link>
               <Link href="/about-us" className={navLinkClass("/about-us")}>
-                About us
+                <SpinText text="About us" />
               </Link>
               <Link href="/account" className={navLinkClass("/account")}>
-                Account
+                <SpinText text="Account" />
               </Link>
             </nav>
 
