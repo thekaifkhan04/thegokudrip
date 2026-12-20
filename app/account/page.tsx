@@ -299,10 +299,17 @@ export default function AccountPage() {
                     </a>
                   )}
                   {!providers.google && !providers.github && (
-                    <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 text-xs text-[#7D8795]">
-                      OAuth is not yet configured on this server. Add{" "}
-                      <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
-                      <code>.env</code> to enable customer OAuth sign-in.
+                    <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-5 space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#7D8795]">
+                        Coming Soon
+                      </p>
+                      <p className="font-display text-sm font-bold uppercase tracking-[0.06em] text-[#07111F]">
+                        Account Sign-In Opening Soon
+                      </p>
+                      <p className="text-xs text-[#7D8795] leading-relaxed">
+                        We&apos;re preparing our first official drop. Member sign-in, saved
+                        addresses, and order history will unlock as soon as shopping begins.
+                      </p>
                     </div>
                   )}
                   {isLocalhost && (

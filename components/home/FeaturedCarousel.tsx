@@ -128,9 +128,11 @@ function HeroSlideContent({
 export function FeaturedCarousel({
   slides,
   settings,
+  isComingSoon = false,
 }: {
   slides: ResolvedCarouselSlide[];
   settings?: PublicSiteSettings;
+  isComingSoon?: boolean;
 }) {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
@@ -179,9 +181,15 @@ export function FeaturedCarousel({
     deltaY: number;
   } | null>(null);
   const announcements = React.useMemo(() => {
-    if (!settings?.marqueeEnabled || !Array.isArray(settings.marqueeItems)) return [];
-    return settings.marqueeItems.map((item) => item.trim()).filter(Boolean);
-  }, [settings?.marqueeEnabled, settings?.marqueeItems]);
+    const base =
+      settings?.marqueeEnabled && Array.isArray(settings.marqueeItems)
+        ? settings.marqueeItems.map((item) => item.trim()).filter(Boolean)
+        : [];
+    if (isComingSoon) {
+      return ["SHOPPING STARTS SOON — OFFICIAL DROP OPENING SHORTLY", ...base];
+    }
+    return base;
+  }, [settings?.marqueeEnabled, settings?.marqueeItems, isComingSoon]);
   const touchStartX = useRef<number | null>(null);
   const transitionCounter = useRef(0);
   const heroContainerRef = useRef<HTMLDivElement | null>(null);

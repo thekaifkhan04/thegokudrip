@@ -105,9 +105,13 @@ export function AdminLoginView({ onSuccess }: { onSuccess: () => void }) {
             </a>
           )}
           {!providers.google && !providers.github && (
-            <div className="rounded-none bg-[#07111F] border border-white/15 p-4 text-xs text-white/70">
-              Configure <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
-              <code>.env</code> to enable Admin OAuth login.
+            <div className="rounded-none bg-[#07111F] border border-white/15 border-t-2 border-t-white p-4 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/55">
+                Coming Soon
+              </p>
+              <p className="text-xs font-semibold text-white">
+                Admin OAuth sign-in will activate once Google OAuth credentials are configured for production.
+              </p>
             </div>
           )}
 

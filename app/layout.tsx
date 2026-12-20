@@ -6,6 +6,7 @@ import { ConditionalNavbar } from "@/components/navigation/ConditionalNavbar";
 import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { RouteTransitionOverlay } from "@/components/navigation/RouteTransitionOverlay";
+import { ComingSoonModal } from "@/components/storefront/ComingSoonModal";
 import { getPublicSiteSettings } from "@/lib/services/storefront";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { SEED_CATEGORIES, SEED_COLLECTIONS } from "@/lib/services/default-catalog";
@@ -69,6 +70,11 @@ export default async function RootLayout({
 }>) {
   const settings = await getPublicSiteSettings();
   const themeVars = themeConfigToCssVars(settings.themeConfig) as React.CSSProperties;
+  const hasOAuth = Boolean(
+    (process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()) ||
+      (process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim()),
+  );
+  const isComingSoon = process.env.NODE_ENV === "production" && !hasOAuth;
 
   let categories = SEED_CATEGORIES.map((c) => ({ name: c.name, slug: c.slug }));
   let collections = SEED_COLLECTIONS.map((c) => ({ name: c.name, slug: c.slug }));
@@ -112,6 +118,7 @@ export default async function RootLayout({
           <main className="flex-1">{children}</main>
           <Footer settings={settings} categories={categories} />
           <CartDrawer settings={settings} />
+          <ComingSoonModal enabled={isComingSoon} />
           <RouteTransitionOverlay />
         </StoreProvider>
       </body>

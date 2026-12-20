@@ -13,6 +13,11 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const data = await getHomepageData();
+  const hasOAuth = Boolean(
+    (process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()) ||
+      (process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim()),
+  );
+  const isComingSoon = process.env.NODE_ENV === "production" && !hasOAuth;
 
   return (
     <>
@@ -23,7 +28,11 @@ export default async function HomePage() {
       )}
 
       {/* SECTION 2: THREE-SLIDE FEATURED PRODUCT / PROMOTIONAL CAROUSEL */}
-      <FeaturedCarousel slides={data.carouselSlides} settings={data.settings} />
+      <FeaturedCarousel
+        slides={data.carouselSlides}
+        settings={data.settings}
+        isComingSoon={isComingSoon}
+      />
 
       {/* Subsequent sections scroll up and override on top of the sticky hero */}
       <div
