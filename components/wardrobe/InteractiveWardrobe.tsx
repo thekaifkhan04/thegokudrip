@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useReducedMotion, useScroll, useSpring, useTransform, useVelocity } from "motion/react";
 import { useStore } from "@/store/store-context";
@@ -24,12 +24,19 @@ export function InteractiveWardrobe({
   const prefersReducedMotion = useReducedMotion();
   const { addToCart, notify } = useStore();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const slotRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const isTeleportingRef = useRef(false);
+  const settleTimerRef = useRef<number | null>(null);
+  const programmaticScrollRef = useRef(false);
 
   // Rack scroll-velocity pendulum physics (60fps MotionValues, zero re-renders)
   const { scrollX } = useScroll({ container: scrollContainerRef });
   const scrollVelocity = useVelocity(scrollX);
-  const rawPendulumTilt = useTransform(scrollVelocity, [-1800, 0, 1800], [7.5, 0, -7.5]);
+  const rawPendulumTilt = useTransform(scrollVelocity, (v) => {
+    if (isTeleportingRef.current) return 0;
+    const clamped = Math.max(-1800, Math.min(1800, v));
+    return (-clamped / 1800) * 7.5;
+  });
   const pendulumAngle = useSpring(rawPendulumTilt, {
     stiffness: 155,
     damping: 13,
@@ -44,11 +51,20 @@ export function InteractiveWardrobe({
     moved: boolean;
   }>({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
 
-  const [selectedId, setSelectedId] = useState<string>(products[0]?.id ?? "");
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const totalProducts = products.length;
+  const isLooping = totalProducts > 1;
+  const middleOffset = isLooping ? totalProducts : 0;
+
+  const [activeSlot, setActiveSlot] = useState<number>(middleOffset);
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
   const [spritesMap, setSpritesMap] = useState<Map<string, RenderedHangerSprites> | null>(null);
   const [railUrl, setRailUrl] = useState<string | null>(null);
+
+  const loopedProducts = useMemo(() => {
+    if (totalProducts <= 1) return products;
+    return [...products, ...products, ...products];
+  }, [products, totalProducts]);
 
   // Lazy-load Three.js PBR studio hanger & rail textures for all active product variants
   const requiredVariants = useMemo(() => {
@@ -83,11 +99,129 @@ export function InteractiveWardrobe({
     };
   }, [requiredVariants]);
 
-  const activeIndex = Math.max(
-    0,
-    products.findIndex((p) => p.id === selectedId),
-  );
+  const activeIndex = totalProducts > 0 ? activeSlot % totalProducts : 0;
   const activeProduct = products[activeIndex] ?? products[0] ?? null;
+
+  const centerSlot = useCallback((slotIdx: number, behavior: ScrollBehavior) => {
+    const container = scrollContainerRef.current;
+    const el = slotRefs.current[slotIdx];
+    if (!container || !el) return;
+
+    const cRect = container.getBoundingClientRect();
+    const eRect = el.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft + (eRect.left + eRect.width / 2) - (cRect.left + cRect.width / 2);
+
+    if (behavior === "auto") {
+      isTeleportingRef.current = true;
+      container.scrollTo({ left: targetLeft, behavior: "auto" });
+      window.setTimeout(() => {
+        isTeleportingRef.current = false;
+      }, 80);
+    } else {
+      programmaticScrollRef.current = true;
+      container.scrollTo({ left: targetLeft, behavior: "smooth" });
+      window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+      }, 420);
+    }
+  }, []);
+
+  // Center the initial active garment in the middle loop copy on mount & resize
+  useEffect(() => {
+    if (!totalProducts) return;
+    const raf = window.requestAnimationFrame(() => {
+      centerSlot(activeSlot, "auto");
+    });
+    const onResize = () => centerSlot(activeSlot, "auto");
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalProducts]);
+
+  // Silently wrap back into the middle copy whenever we land in copy 0 or copy 2
+  const normalizeLoopSlot = useCallback(
+    (slotIdx: number) => {
+      if (!isLooping) return;
+      if (slotIdx < totalProducts || slotIdx >= totalProducts * 2) {
+        const canonicalSlot = totalProducts + (slotIdx % totalProducts);
+        setActiveSlot(canonicalSlot);
+        centerSlot(canonicalSlot, "auto");
+      }
+    },
+    [isLooping, totalProducts, centerSlot]
+  );
+
+  const selectSlot = useCallback(
+    (nextSlot: number) => {
+      if (!totalProducts) return;
+      const product = products[nextSlot % totalProducts];
+      if (!product) return;
+
+      setActiveSlot(nextSlot);
+      const firstInStock =
+        product.variants.find((v) => v.isActive && v.stock > 0) ?? product.variants[0];
+      setSelectedVariantId(firstInStock?.id ?? "");
+      centerSlot(nextSlot, "smooth");
+
+      if (settleTimerRef.current) {
+        window.clearTimeout(settleTimerRef.current);
+      }
+      settleTimerRef.current = window.setTimeout(() => {
+        normalizeLoopSlot(nextSlot);
+      }, 440);
+    },
+    [totalProducts, products, centerSlot, normalizeLoopSlot]
+  );
+
+  // Sync active garment to whichever item is centered after manual drag/scroll
+  const handleRackScroll = useCallback(() => {
+    if (isTeleportingRef.current || programmaticScrollRef.current || dragState.current.isDown) {
+      return;
+    }
+    if (settleTimerRef.current) {
+      window.clearTimeout(settleTimerRef.current);
+    }
+    settleTimerRef.current = window.setTimeout(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      const cRect = container.getBoundingClientRect();
+      const cCenter = cRect.left + cRect.width / 2;
+
+      let closestSlot = activeSlot;
+      let minDistance = Infinity;
+      for (let i = 0; i < loopedProducts.length; i++) {
+        const el = slotRefs.current[i];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const dist = Math.abs(r.left + r.width / 2 - cCenter);
+        if (dist < minDistance) {
+          minDistance = dist;
+          closestSlot = i;
+        }
+      }
+
+      if (closestSlot !== activeSlot) {
+        const product = products[closestSlot % totalProducts];
+        if (product) {
+          setActiveSlot(closestSlot);
+          const firstInStock =
+            product.variants.find((v) => v.isActive && v.stock > 0) ?? product.variants[0];
+          setSelectedVariantId(firstInStock?.id ?? "");
+        }
+      }
+
+      if (minDistance > 4) {
+        centerSlot(closestSlot, "smooth");
+        window.setTimeout(() => normalizeLoopSlot(closestSlot), 340);
+      } else {
+        normalizeLoopSlot(closestSlot);
+      }
+    }, 150);
+  }, [activeSlot, loopedProducts.length, products, totalProducts, centerSlot, normalizeLoopSlot]);
 
   if (!products.length || !activeProduct) return null;
 
@@ -97,26 +231,14 @@ export function InteractiveWardrobe({
     activeVariants.find((v) => v.stock > 0) ??
     activeVariants[0];
 
-  const scrollToProduct = (product: ProductWithRelations) => {
-    setSelectedId(product.id);
-    const firstInStock =
-      product.variants.find((v) => v.isActive && v.stock > 0) ?? product.variants[0];
-    setSelectedVariantId(firstInStock?.id ?? "");
-
-    const el = itemRefs.current[product.id];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  };
-
   const handlePrev = () => {
-    const nextIdx = (activeIndex - 1 + products.length) % products.length;
-    scrollToProduct(products[nextIdx]);
+    if (totalProducts <= 1) return;
+    selectSlot(activeSlot - 1);
   };
 
   const handleNext = () => {
-    const nextIdx = (activeIndex + 1) % products.length;
-    scrollToProduct(products[nextIdx]);
+    if (totalProducts <= 1) return;
+    selectSlot(activeSlot + 1);
   };
 
   const handleQuickAdd = () => {
@@ -172,7 +294,10 @@ export function InteractiveWardrobe({
   };
 
   const handleMouseUpOrLeave = () => {
-    dragState.current.isDown = false;
+    if (dragState.current.isDown) {
+      dragState.current.isDown = false;
+      handleRackScroll();
+    }
   };
 
   return (
@@ -203,6 +328,16 @@ export function InteractiveWardrobe({
 
         {/* Continuous Horizontal Rack Area */}
         <div className="relative">
+          {/* Soft White Edge Fades (clean 24px edge feather on mobile, wider on desktop) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-[35] w-6 sm:w-24 lg:w-40 bg-gradient-to-r from-white via-white/45 to-transparent sm:via-white/75"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 z-[35] w-6 sm:w-24 lg:w-40 bg-gradient-to-l from-white via-white/45 to-transparent sm:via-white/75"
+          />
+
           {products.length > 1 && (
             <>
               <button
@@ -226,6 +361,7 @@ export function InteractiveWardrobe({
 
           <div
             ref={scrollContainerRef}
+            onScroll={handleRackScroll}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUpOrLeave}
@@ -236,29 +372,30 @@ export function InteractiveWardrobe({
               {/* LAYER 2: Continuous 3D Cylindrical Metallic Rail */}
               <WardrobeRail railUrl={railUrl} />
 
-              {products.map((product) => {
-                const isActive = product.id === activeProduct.id;
+              {loopedProducts.map((product, slotIdx) => {
+                const isActive = slotIdx === activeSlot;
                 const spriteKey = `${product.garmentType}:${product.hangerStyle}:${isActive}`;
                 const sprites = spritesMap?.get(spriteKey) ?? null;
 
                 return (
                   <WardrobeGarment
-                    key={product.id}
+                    key={`${product.id}-slot-${slotIdx}`}
                     product={product}
                     sprites={sprites}
                     isActive={isActive}
-                    isHovered={product.id === hoveredId}
+                    isHovered={slotIdx === hoveredSlot}
+                    distanceFromCenter={Math.abs(slotIdx - activeSlot)}
                     pendulumAngle={prefersReducedMotion ? undefined : pendulumAngle}
                     pendulumRotateY={prefersReducedMotion ? undefined : pendulumRotateY}
                     buttonRef={(el) => {
-                      itemRefs.current[product.id] = el;
+                      slotRefs.current[slotIdx] = el;
                     }}
                     onSelect={() => {
                       if (dragState.current.moved) return;
-                      scrollToProduct(product);
+                      selectSlot(slotIdx);
                     }}
                     onHoverChange={(hovered) =>
-                      setHoveredId(hovered ? product.id : null)
+                      setHoveredSlot(hovered ? slotIdx : null)
                     }
                   />
                 );

@@ -20,6 +20,7 @@ interface WardrobeGarmentProps {
   sprites?: RenderedHangerSprites | null;
   isActive: boolean;
   isHovered: boolean;
+  distanceFromCenter?: number;
   pendulumAngle?: MotionValue<number>;
   pendulumRotateY?: MotionValue<number>;
   onSelect: () => void;
@@ -70,6 +71,7 @@ export function WardrobeGarment({
   sprites,
   isActive,
   isHovered,
+  distanceFromCenter = 0,
   pendulumAngle,
   pendulumRotateY,
   onSelect,
@@ -113,6 +115,13 @@ export function WardrobeGarment({
   );
 
   const motionScale = isActive ? 1.08 : isHovered ? 1.035 : 0.94;
+  const motionOpacity = isActive
+    ? 1
+    : isHovered
+      ? 0.95
+      : distanceFromCenter <= 1
+        ? 0.82
+        : 0.5;
   const transition = prefersReducedMotion
     ? { duration: 0 }
     : ({
@@ -150,7 +159,7 @@ export function WardrobeGarment({
         <div className="pointer-events-none absolute top-0 inset-x-0 flex justify-center z-[10]">
           <motion.div
             style={sharedPhysicsStyle}
-            animate={{ scale: motionScale }}
+            animate={{ scale: motionScale, opacity: motionOpacity }}
             transition={transition}
             className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] will-change-transform ${sharedOrigin}`}
           >
@@ -175,7 +184,7 @@ export function WardrobeGarment({
           aria-pressed={isActive}
           aria-label={`Select ${product.name}`}
           style={sharedPhysicsStyle}
-          animate={{ scale: motionScale }}
+          animate={{ scale: motionScale, opacity: motionOpacity }}
           transition={transition}
           className={`relative z-[20] w-full flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--theme-surface)] cursor-pointer will-change-transform ${sharedOrigin}`}
         >
@@ -210,7 +219,7 @@ export function WardrobeGarment({
         <div className="pointer-events-none absolute top-0 inset-x-0 flex justify-center z-[30]">
           <motion.div
             style={sharedPhysicsStyle}
-            animate={{ scale: motionScale }}
+            animate={{ scale: motionScale, opacity: motionOpacity }}
             transition={transition}
             className={`w-[196px] h-[120px] sm:w-[230px] sm:h-[140px] will-change-transform ${sharedOrigin}`}
           >
