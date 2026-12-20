@@ -41,7 +41,21 @@ export const metadata: Metadata = {
     title: "THE GOKU DRIP (TGD) — Anime-Inspired Premium Streetwear",
     description:
       "Heavyweight anime-inspired streetwear and athletic silhouettes built for the gym and the streets.",
-    images: [{ url: "/brand/tgd-world-banner.webp", width: 1484, height: 1060, alt: "THE GOKU DRIP" }],
+    images: [
+      {
+        url: "https://res.cloudinary.com/nb6gxbjv/image/upload/v1797797457/tgd-brand/og-image.jpg",
+        width: 1200,
+        height: 630,
+        alt: "THE GOKU DRIP — Anime-Inspired Premium Streetwear",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "THE GOKU DRIP (TGD) — Anime-Inspired Premium Streetwear",
+    description:
+      "Heavyweight anime-inspired streetwear and athletic silhouettes built for the gym and the streets.",
+    images: ["https://res.cloudinary.com/nb6gxbjv/image/upload/v1797797457/tgd-brand/og-image.jpg"],
   },
   alternates: {
     canonical: "/",
