@@ -94,20 +94,47 @@ export async function PATCH(request: Request) {
     }
 
     const updateData = parsed.data as Record<string, unknown>;
-    const updated = await prisma.siteSettings.upsert({
-      where: { key: "default" },
-      update: updateData,
-      create: {
-        ...DEFAULT_SITE_SETTINGS,
-        ...updateData,
-      },
-    });
+    const existing = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+
+    let updated;
+    if (!existing) {
+      updated = await prisma.siteSettings.create({
+        data: {
+          ...DEFAULT_SITE_SETTINGS,
+          ...updateData,
+        } as never,
+      });
+    } else {
+      // MongoDB Atlas M0 rejects aggregation-pipeline updates with > 50 stages;
+      // filter to changed fields and apply in batches of <= 20 fields.
+      const existingRecord = existing as unknown as Record<string, unknown>;
+      const changedEntries = Object.entries(updateData).filter(
+        ([k, v]) => JSON.stringify(existingRecord[k]) !== JSON.stringify(v),
+      );
+
+      if (changedEntries.length === 0) {
+        updated = existing;
+      } else {
+        const CHUNK_SIZE = 20;
+        for (let i = 0; i < changedEntries.length; i += CHUNK_SIZE) {
+          const chunk = Object.fromEntries(changedEntries.slice(i, i + CHUNK_SIZE));
+          updated = await prisma.siteSettings.update({
+            where: { key: "default" },
+            data: chunk as never,
+          });
+        }
+      }
+    }
+
+    if (!updated) {
+      updated = existing ?? DEFAULT_SITE_SETTINGS;
+    }
 
     await recordAdminAudit({
       admin,
       action: "SETTINGS_UPDATE",
       entityType: "SiteSettings",
-      entityId: updated.id,
+      entityId: "id" in updated && typeof updated.id === "string" ? updated.id : null,
       summary: `Updated store settings (${Object.keys(updateData).join(", ") || "default"})`,
       metadata: { fields: Object.keys(updateData) },
       request,

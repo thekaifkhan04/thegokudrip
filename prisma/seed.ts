@@ -14,13 +14,14 @@ async function main() {
   console.log("Seeding THE GOKU DRIP database...");
 
   // 1. Site Settings
-  await prisma.siteSettings.upsert({
-    where: { key: "default" },
-    update: {},
-    create: {
-      ...DEFAULT_SITE_SETTINGS,
-    },
-  });
+  const existingSettings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+  if (!existingSettings) {
+    await prisma.siteSettings.create({
+      data: {
+        ...DEFAULT_SITE_SETTINGS,
+      },
+    });
+  }
 
   // 2. Policy Pages
   for (const policy of DEFAULT_POLICIES) {
