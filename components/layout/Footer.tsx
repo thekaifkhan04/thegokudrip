@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { motion, useReducedMotion } from "motion/react";
 import { Mail, Phone } from "lucide-react";
 import { SpinText } from "@/components/navigation/SpinText";
 import type { PublicSiteSettings } from "@/lib/services/storefront";
@@ -84,6 +85,13 @@ function FooterContent({
   settings: PublicSiteSettings;
   categories: { name: string; slug: string }[];
 }) {
+  const prefersReducedMotion = useReducedMotion();
+  const wordmarkRef = useRef<HTMLDivElement>(null);
+  const [spotlight, setSpotlight] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
@@ -344,20 +352,87 @@ function FooterContent({
         </div>
       </div>
 
-      {/* Full-Width Outlined Wordmark with Bottom 1/4 Clipped */}
+      {/* Full-Width Outlined Wordmark with Bottom 1/4 Clipped + Cursor Spotlight & Scroll Rise */}
       <div
+        ref={wordmarkRef}
         aria-hidden="true"
+        onMouseMove={(e) => {
+          if (prefersReducedMotion || !wordmarkRef.current) return;
+          const rect = wordmarkRef.current.getBoundingClientRect();
+          setSpotlight({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            active: true,
+          });
+        }}
+        onMouseLeave={() => setSpotlight((s) => ({ ...s, active: false }))}
         className="relative w-full select-none overflow-hidden text-center"
       >
-        <p
-          className="font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap translate-y-1/4"
+        <motion.p
+          initial={prefersReducedMotion ? false : { y: "48%", opacity: 0.35 }}
+          whileInView={{ y: "25%", opacity: 1 }}
+          viewport={{ once: false, amount: 0.2 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          className="font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap will-change-transform"
           style={{
             color: "rgba(255, 255, 255, 0.02)",
-            WebkitTextStroke: "1px rgba(255, 255, 255, 0.16)",
+            WebkitTextStroke: "1px rgba(255, 255, 255, 0.14)",
           }}
         >
           {settings.brandName}
-        </p>
+        </motion.p>
+
+        {/* Ambient Diagonal Highlight Sweep */}
+        {!prefersReducedMotion && (
+          <motion.p
+            initial={{ y: "48%" }}
+            whileInView={{ y: "25%" }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap"
+          >
+            <motion.span
+              animate={{
+                backgroundPosition: ["200% 0%", "-200% 0%"],
+              }}
+              transition={{
+                duration: 3.4,
+                repeat: Infinity,
+                repeatDelay: 2.8,
+                ease: "easeInOut",
+              }}
+              className="inline-block w-full bg-clip-text text-transparent"
+              style={{
+                backgroundImage:
+                  "linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.42) 50%, transparent 65%)",
+                backgroundSize: "200% 100%",
+              }}
+            >
+              {settings.brandName}
+            </motion.span>
+          </motion.p>
+        )}
+
+        {/* Cursor-Following Illuminated Layer */}
+        {!prefersReducedMotion && (
+          <motion.p
+            initial={{ y: "48%" }}
+            whileInView={{ y: "25%" }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap transition-opacity duration-300"
+            style={{
+              color: "rgba(255, 255, 255, 0.16)",
+              WebkitTextStroke: "1px rgba(255, 255, 255, 0.78)",
+              filter: "drop-shadow(0 0 18px rgba(255, 255, 255, 0.22))",
+              opacity: spotlight.active ? 1 : 0,
+              maskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
+              WebkitMaskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
+            }}
+          >
+            {settings.brandName}
+          </motion.p>
+        )}
       </div>
     </footer>
   );

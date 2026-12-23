@@ -184,6 +184,17 @@ export function FeaturedCarousel({
     setActiveIndex((prev) => (prev + 1) % total);
   }, [total, menuOpen, searchOpen]);
 
+  // Pre-warm menu routes when browser is idle so clicks open immediately
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const item of HERO_MENU_ITEMS) {
+        router.prefetch(item.href);
+      }
+      router.prefetch("/track-order");
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
   const handleOpenMenu = useCallback(() => {
     setSearchOpen(false);
     setSelectedNav(null);
@@ -191,6 +202,7 @@ export function FeaturedCarousel({
     HERO_MENU_ITEMS.forEach((item) => {
       router.prefetch(item.href);
     });
+    router.prefetch("/track-order");
   }, [router]);
 
   const handleCloseMenu = useCallback(() => {
@@ -562,6 +574,9 @@ export function FeaturedCarousel({
                       >
                         <Link
                           href={resolvedItem.href}
+                          prefetch
+                          onMouseEnter={() => router.prefetch(resolvedItem.href)}
+                          onFocus={() => router.prefetch(resolvedItem.href)}
                           onClick={(e) => handleMenuLinkClick(e, resolvedItem)}
                           className={`group inline-block py-1 font-display text-2xl sm:text-3xl font-bold uppercase tracking-[0.06em] transition-colors ${
                             isSelected

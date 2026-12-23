@@ -537,7 +537,7 @@ export interface ShopFilterParams {
   limit?: number;
 }
 
-export async function queryShopProducts(params: ShopFilterParams) {
+export const queryShopProducts = cache(async (params: ShopFilterParams) => {
   const page = Math.max(1, params.page ?? 1);
   const limit = Math.min(48, Math.max(1, params.limit ?? 12));
 
@@ -590,94 +590,109 @@ export async function queryShopProducts(params: ShopFilterParams) {
     };
   }
 
-  const [allCategories, collections] = await Promise.all([
-    prisma.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.collection.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
-  ]);
-  const categories = allCategories.filter((c) => c.slug !== "puff-print-t-shirts");
-
-  const where: Prisma.ProductWhereInput = { isActive: true };
-
-  if (params.q?.trim()) {
-    const q = params.q.trim();
-    where.OR = [
-      { name: { contains: q, mode: "insensitive" } },
-      { description: { contains: q, mode: "insensitive" } },
-      { tags: { has: q.toLowerCase() } },
-    ];
-  }
-
-  if (params.category) {
-    const requestedSlug =
-      params.category === "puff-print-t-shirts" ? "oversized-t-shirts" : params.category;
-    const cat = allCategories.find((c) => c.slug === requestedSlug);
-    const legacyPuffCat =
-      requestedSlug === "oversized-t-shirts"
-        ? allCategories.find((c) => c.slug === "puff-print-t-shirts")
-        : null;
-    if (cat && legacyPuffCat) {
-      where.categoryId = { in: [cat.id, legacyPuffCat.id] };
-    } else if (cat) {
-      where.categoryId = cat.id;
-    } else {
-      return { products: [], total: 0, page, totalPages: 1, categories, collections };
-    }
-  }
-
-  if (params.collection) {
-    where.collectionSlugs = { has: params.collection };
-  }
-
-  if (typeof params.minPrice === "number" || typeof params.maxPrice === "number") {
-    where.price = {
-      ...(typeof params.minPrice === "number" ? { gte: params.minPrice } : {}),
-      ...(typeof params.maxPrice === "number" ? { lte: params.maxPrice } : {}),
-    };
-  }
-
-  if (params.size || params.inStockOnly) {
-    where.variants = {
-      some: {
-        isActive: true,
-        ...(params.size ? { size: params.size } : {}),
-        ...(params.inStockOnly ? { stock: { gt: 0 } } : {}),
-      },
-    };
-  }
-
-  const orderBy: Prisma.ProductOrderByWithRelationInput[] =
-    params.sort === "price-asc"
-      ? [{ price: "asc" }]
-      : params.sort === "price-desc"
-        ? [{ price: "desc" }]
-        : params.sort === "bestselling"
-          ? [{ isBestseller: "desc" }, { createdAt: "desc" }]
-          : [{ isNewArrival: "desc" }, { createdAt: "desc" }];
-
-  const [products, total] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      include: {
-        category: true,
-        images: { orderBy: { sortOrder: "asc" } },
-        variants: { where: { isActive: true } },
-      },
-      orderBy,
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.product.count({ where }),
-  ]);
-
-  return {
-    products,
-    total,
+  const cacheKey = JSON.stringify({
+    q: params.q?.trim().toLowerCase() || "",
+    category: params.category || "",
+    collection: params.collection || "",
+    size: params.size || "",
+    minPrice: typeof params.minPrice === "number" ? params.minPrice : null,
+    maxPrice: typeof params.maxPrice === "number" ? params.maxPrice : null,
+    inStockOnly: Boolean(params.inStockOnly),
+    sort: params.sort || "newest",
     page,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
-    categories,
-    collections,
-  };
-}
+    limit,
+  });
+
+  return runStorefrontCached(["storefront-shop-products", cacheKey], async () => {
+    const [allCategories, collections] = await Promise.all([
+      prisma.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+      prisma.collection.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+    ]);
+    const categories = allCategories.filter((c) => c.slug !== "puff-print-t-shirts");
+
+    const where: Prisma.ProductWhereInput = { isActive: true };
+
+    if (params.q?.trim()) {
+      const q = params.q.trim();
+      where.OR = [
+        { name: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { tags: { has: q.toLowerCase() } },
+      ];
+    }
+
+    if (params.category) {
+      const requestedSlug =
+        params.category === "puff-print-t-shirts" ? "oversized-t-shirts" : params.category;
+      const cat = allCategories.find((c) => c.slug === requestedSlug);
+      const legacyPuffCat =
+        requestedSlug === "oversized-t-shirts"
+          ? allCategories.find((c) => c.slug === "puff-print-t-shirts")
+          : null;
+      if (cat && legacyPuffCat) {
+        where.categoryId = { in: [cat.id, legacyPuffCat.id] };
+      } else if (cat) {
+        where.categoryId = cat.id;
+      } else {
+        return { products: [], total: 0, page, totalPages: 1, categories, collections };
+      }
+    }
+
+    if (params.collection) {
+      where.collectionSlugs = { has: params.collection };
+    }
+
+    if (typeof params.minPrice === "number" || typeof params.maxPrice === "number") {
+      where.price = {
+        ...(typeof params.minPrice === "number" ? { gte: params.minPrice } : {}),
+        ...(typeof params.maxPrice === "number" ? { lte: params.maxPrice } : {}),
+      };
+    }
+
+    if (params.size || params.inStockOnly) {
+      where.variants = {
+        some: {
+          isActive: true,
+          ...(params.size ? { size: params.size } : {}),
+          ...(params.inStockOnly ? { stock: { gt: 0 } } : {}),
+        },
+      };
+    }
+
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+      params.sort === "price-asc"
+        ? [{ price: "asc" }]
+        : params.sort === "price-desc"
+          ? [{ price: "desc" }]
+          : params.sort === "bestselling"
+            ? [{ isBestseller: "desc" }, { createdAt: "desc" }]
+            : [{ isNewArrival: "desc" }, { createdAt: "desc" }];
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: {
+          category: true,
+          images: { orderBy: { sortOrder: "asc" } },
+          variants: { where: { isActive: true } },
+        },
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.product.count({ where }),
+    ]);
+
+    return {
+      products,
+      total,
+      page,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      categories,
+      collections,
+    };
+  });
+});
 
 export const getProductBySlug = cache(async (slug: string) => {
   if (!isDatabaseConfigured()) {

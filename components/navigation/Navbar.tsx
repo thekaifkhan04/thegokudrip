@@ -214,7 +214,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
           <div className="flex items-center gap-6 sm:gap-8">
             <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
               <div
-                className="relative"
+                className="relative flex items-center"
                 onMouseEnter={openMegaMenu}
                 onMouseLeave={scheduleCloseMegaMenu}
                 onFocusCapture={openMegaMenu}
