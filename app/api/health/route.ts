@@ -19,14 +19,16 @@ export async function GET() {
     }
   }
 
+  const rzpConfig = await razorpayProvider.getConfig();
+
   return NextResponse.json(
     {
       ok: dbConnected || !isDatabaseConfigured(),
       database: isDatabaseConfigured() ? (dbConnected ? "connected" : "error") : "not_configured",
       oauth: getConfiguredOAuthProviders(),
       razorpay: {
-        enabled: razorpayProvider.isEnabled(),
-        mode: razorpayProvider.getMode(),
+        enabled: rzpConfig.enabled,
+        mode: rzpConfig.mode,
       },
       emailConfigured: isEmailConfigured(),
       shippingProvider: shiprocketProvider.isConfigured() ? "shiprocket" : "manual",

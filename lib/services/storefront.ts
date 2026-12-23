@@ -174,11 +174,34 @@ type RawSiteSettingsInput = Partial<
   Omit<PublicSiteSettings, "campaignImageUrl" | "themeConfig" | "carouselSlides">
 > & {
   campaignImageUrl?: string | null;
+  razorpayKeyId?: string | null;
+  razorpayKeySecret?: string | null;
   themeConfig?: Partial<Record<keyof ThemeConfigData, string | boolean | null | undefined>> | null;
   carouselSlides?: unknown;
 };
 
+function cleanEnv(val: string | undefined | null): string {
+  return (val || "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
 function toPublicSettings(raw: RawSiteSettingsInput | null): PublicSiteSettings {
+  const envEnabled = cleanEnv(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
+  const envMode = cleanEnv(process.env.RAZORPAY_MODE).toLowerCase() === "live" ? "live" : "test";
+  const envKeyId = cleanEnv(process.env.RAZORPAY_KEY_ID);
+  const envKeySecret = cleanEnv(process.env.RAZORPAY_KEY_SECRET);
+  const envReady =
+    envEnabled &&
+    Boolean(envKeySecret) &&
+    (envMode === "live" ? envKeyId.startsWith("rzp_live_") : Boolean(envKeyId));
+
+  const dbMode = cleanEnv(raw?.razorpayMode).toLowerCase() === "live" ? "live" : "test";
+  const dbKeyId = cleanEnv(raw?.razorpayKeyId) || envKeyId;
+  const dbKeySecret = cleanEnv(raw?.razorpayKeySecret) || envKeySecret;
+  const dbReady =
+    Boolean(raw?.razorpayEnabled) &&
+    Boolean(dbKeySecret) &&
+    (dbMode === "live" ? dbKeyId.startsWith("rzp_live_") : Boolean(dbKeyId));
+
   return {
     brandName: raw?.brandName ?? DEFAULT_SITE_SETTINGS.brandName,
     brandIdentity: raw?.brandIdentity ?? DEFAULT_SITE_SETTINGS.brandIdentity,
@@ -203,10 +226,8 @@ function toPublicSettings(raw: RawSiteSettingsInput | null): PublicSiteSettings 
     returnWindowDays: raw?.returnWindowDays ?? null,
     refundProcessingDays: raw?.refundProcessingDays ?? null,
     codEnabled: raw?.codEnabled ?? false,
-    razorpayEnabled:
-      process.env.RAZORPAY_ENABLED === "true" &&
-      Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
-    razorpayMode: process.env.RAZORPAY_MODE === "live" ? "live" : "test",
+    razorpayEnabled: envReady || dbReady,
+    razorpayMode: envReady ? envMode : dbMode,
     heroBadge: raw?.heroBadge ?? DEFAULT_SITE_SETTINGS.heroBadge,
     heroTitle: raw?.heroTitle ?? DEFAULT_SITE_SETTINGS.heroTitle,
     heroSubtitle: raw?.heroSubtitle ?? DEFAULT_SITE_SETTINGS.heroSubtitle,

@@ -31,6 +31,17 @@ export function evaluateLaunchReadiness(
     return Boolean(p && p.isPublished && p.effectiveDate?.trim());
   });
 
+  const envEnabled =
+    process.env.RAZORPAY_ENABLED === "true" &&
+    Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const dbEnabled = Boolean(
+    settings?.razorpayEnabled && settings?.razorpayKeyId && settings?.razorpayKeySecret,
+  );
+  const razorpayConfigured = envEnabled || dbEnabled;
+  const razorpayMode = envEnabled
+    ? process.env.RAZORPAY_MODE || "test"
+    : settings?.razorpayMode || "test";
+
   const items: LaunchChecklistItem[] = [
     {
       key: "legalBusinessName",
@@ -113,16 +124,12 @@ export function evaluateLaunchReadiness(
       key: "razorpayCredentials",
       label: "Razorpay Keys Configured on Server",
       category: "Payments & Environment",
-      completed: Boolean(
-        process.env.RAZORPAY_ENABLED === "true" &&
-          process.env.RAZORPAY_KEY_ID &&
-          process.env.RAZORPAY_KEY_SECRET,
-      ),
-      currentValue:
-        process.env.RAZORPAY_ENABLED === "true"
-          ? `Mode: ${process.env.RAZORPAY_MODE || "test"}`
-          : "Disabled (pre-verification)",
-      actionHint: "Enter RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET in .env.",
+      completed: razorpayConfigured,
+      currentValue: razorpayConfigured
+        ? `Mode: ${razorpayMode}`
+        : "Disabled (pre-verification)",
+      actionHint:
+        "Configure Razorpay Key ID, Key Secret & Webhook Secret in Store Settings or Vercel env.",
     },
   ];
 

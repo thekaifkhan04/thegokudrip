@@ -34,6 +34,11 @@ const settingsPatchSchema = z
     returnWindowDays: z.number().int().min(0).max(90).nullable().optional(),
     refundProcessingDays: z.string().trim().max(60).nullable().optional(),
     codEnabled: z.boolean().optional(),
+    razorpayEnabled: z.boolean().optional(),
+    razorpayMode: z.enum(["test", "live"]).optional(),
+    razorpayKeyId: z.string().trim().max(120).nullable().optional(),
+    razorpayKeySecret: z.string().trim().max(160).nullable().optional(),
+    razorpayWebhookSecret: z.string().trim().max(160).nullable().optional(),
     heroBadge: z.string().trim().max(80).optional(),
     heroTitle: z.string().trim().max(160).optional(),
     heroSubtitle: z.string().trim().max(300).optional(),
@@ -63,13 +68,30 @@ const settingsPatchSchema = z
   })
   .strict();
 
+function maskAdminSettings(raw: Record<string, unknown>) {
+  return {
+    ...raw,
+    hasRazorpayKeySecret: Boolean(
+      typeof raw.razorpayKeySecret === "string" && raw.razorpayKeySecret.trim(),
+    ),
+    hasRazorpayWebhookSecret: Boolean(
+      typeof raw.razorpayWebhookSecret === "string" && raw.razorpayWebhookSecret.trim(),
+    ),
+    razorpayKeySecret: "",
+    razorpayWebhookSecret: "",
+  };
+}
+
 export async function GET() {
   try {
     await requireAdminSession();
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
-    return NextResponse.json({ ok: true, settings: settings ?? DEFAULT_SITE_SETTINGS });
+    return NextResponse.json({
+      ok: true,
+      settings: maskAdminSettings((settings ?? DEFAULT_SITE_SETTINGS) as Record<string, unknown>),
+    });
   } catch (err) {
     return handleAdminError(err);
   }
@@ -94,6 +116,12 @@ export async function PATCH(request: Request) {
     }
 
     const updateData = parsed.data as Record<string, unknown>;
+    if (updateData.razorpayKeySecret === "" || updateData.razorpayKeySecret === null) {
+      delete updateData.razorpayKeySecret;
+    }
+    if (updateData.razorpayWebhookSecret === "" || updateData.razorpayWebhookSecret === null) {
+      delete updateData.razorpayWebhookSecret;
+    }
     const existing = await prisma.siteSettings.findUnique({ where: { key: "default" } });
 
     let updated;
@@ -148,7 +176,10 @@ export async function PATCH(request: Request) {
       "/privacy-policy",
       "/terms-and-conditions",
     ]);
-    return NextResponse.json({ ok: true, settings: updated });
+    return NextResponse.json({
+      ok: true,
+      settings: maskAdminSettings(updated as unknown as Record<string, unknown>),
+    });
   } catch (err) {
     return handleAdminError(err);
   }

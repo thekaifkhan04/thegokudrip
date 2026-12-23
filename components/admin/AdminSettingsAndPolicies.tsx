@@ -27,6 +27,13 @@ interface SettingsPayload {
   returnWindowDays: number | null;
   refundProcessingDays: string | null;
   codEnabled: boolean;
+  razorpayEnabled?: boolean;
+  razorpayMode?: string;
+  razorpayKeyId?: string | null;
+  razorpayKeySecret?: string | null;
+  razorpayWebhookSecret?: string | null;
+  hasRazorpayKeySecret?: boolean;
+  hasRazorpayWebhookSecret?: boolean;
   heroBadge: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -266,6 +273,73 @@ export function AdminSettingsManager({
           />
           Enable Cash on Delivery (COD) at Checkout
         </label>
+
+        <div className="border-t border-[#E4EAF2] pt-5 mt-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="font-bold text-sm">Razorpay Payment Gateway (Server Settings)</h4>
+              <p className="text-[11px] text-[#7D8795]">
+                Configure Razorpay test or live keys directly here. Leave secrets blank to keep existing saved secrets.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.razorpayEnabled)}
+                onChange={(e) => setField("razorpayEnabled", e.target.checked)}
+                className="accent-[#1677FF] w-4 h-4"
+              />
+              Enable Razorpay Online Payment
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div>
+              <label className="block font-semibold mb-1.5">Mode</label>
+              <select
+                value={form.razorpayMode === "live" ? "live" : "test"}
+                onChange={(e) => setField("razorpayMode", e.target.value)}
+                className="tgd-input w-full px-3 py-2"
+              >
+                <option value="test">test (Sandbox)</option>
+                <option value="live">live (Production)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1.5">Razorpay Key ID</label>
+              <input
+                value={form.razorpayKeyId || ""}
+                onChange={(e) => setField("razorpayKeyId", e.target.value || null)}
+                placeholder="rzp_test_... or rzp_live_..."
+                className="tgd-input w-full px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1.5">
+                Key Secret {form.hasRazorpayKeySecret ? "(Saved)" : ""}
+              </label>
+              <input
+                type="password"
+                value={form.razorpayKeySecret || ""}
+                onChange={(e) => setField("razorpayKeySecret", e.target.value)}
+                placeholder={form.hasRazorpayKeySecret ? "•••••••• (leave blank to keep)" : "Enter Key Secret"}
+                className="tgd-input w-full px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1.5">
+                Webhook Secret {form.hasRazorpayWebhookSecret ? "(Saved)" : ""}
+              </label>
+              <input
+                type="password"
+                value={form.razorpayWebhookSecret || ""}
+                onChange={(e) => setField("razorpayWebhookSecret", e.target.value)}
+                placeholder={form.hasRazorpayWebhookSecret ? "•••••••• (leave blank to keep)" : "Enter Webhook Secret"}
+                className="tgd-input w-full px-3 py-2"
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Homepage CMS */}

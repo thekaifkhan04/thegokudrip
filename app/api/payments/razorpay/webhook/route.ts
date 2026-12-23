@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const signature = request.headers.get("x-razorpay-signature") || "";
   const headerEventId = request.headers.get("x-razorpay-event-id");
 
-  const signatureValid = razorpayProvider.verifyWebhookSignature(rawBody, signature);
+  const signatureValid = await razorpayProvider.verifyWebhookSignatureAsync(rawBody, signature);
   if (!signatureValid) {
     return apiError("Invalid webhook signature.", 401);
   }

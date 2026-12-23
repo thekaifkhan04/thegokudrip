@@ -617,6 +617,9 @@ model SiteSettings {
   codEnabled              Boolean        @default(false)
   razorpayEnabled         Boolean        @default(false)
   razorpayMode            String         @default("test")
+  razorpayKeyId           String?
+  razorpayKeySecret       String?
+  razorpayWebhookSecret   String?
   heroBadge               String         @default("TGD SIGNATURE DROP")
   heroTitle               String         @default("UNLEASH THE DRIP")
   heroSubtitle            String         @default("Heavyweight anime-inspired streetwear engineered for the gym and the streets.")

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import type {
   CreateGatewayOrderInput,
   CreateGatewayOrderResult,
@@ -8,56 +9,136 @@ import type {
   VerifyPaymentInput,
 } from "./provider";
 
+export interface ResolvedRazorpayConfig {
+  enabled: boolean;
+  mode: "test" | "live";
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+}
+
+function cleanSecretValue(value: string | null | undefined): string {
+  return (value || "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
+function resolveEnvConfig(): ResolvedRazorpayConfig {
+  const enabledFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
+  const mode: "test" | "live" =
+    cleanSecretValue(process.env.RAZORPAY_MODE).toLowerCase() === "live" ? "live" : "test";
+  const keyId = cleanSecretValue(process.env.RAZORPAY_KEY_ID);
+  const keySecret = cleanSecretValue(process.env.RAZORPAY_KEY_SECRET);
+  const webhookSecret = cleanSecretValue(process.env.RAZORPAY_WEBHOOK_SECRET);
+
+  const hasValidKeyForMode = mode === "live" ? keyId.startsWith("rzp_live_") : Boolean(keyId);
+  const enabled = enabledFlag && hasValidKeyForMode && Boolean(keySecret);
+
+  return { enabled, mode, keyId, keySecret, webhookSecret };
+}
+
+export function verifyRazorpayPaymentSignature(
+  input: VerifyPaymentInput,
+  secret: string,
+): boolean {
+  if (!secret) return false;
+  const payload = `${input.providerOrderId}|${input.providerPaymentId}`;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const receivedBuf = Buffer.from(input.providerSignature, "utf8");
+  if (expectedBuf.length !== receivedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+}
+
+export function verifyRazorpayWebhookHmac(
+  rawBody: string,
+  signature: string,
+  webhookSecret: string,
+): boolean {
+  if (!webhookSecret || !signature) return false;
+  const expected = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(rawBody)
+    .digest("hex");
+
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const receivedBuf = Buffer.from(signature, "utf8");
+  if (expectedBuf.length !== receivedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+}
+
 export class RazorpayPaymentProvider implements PaymentProvider {
   readonly name = "razorpay";
 
-  private getKeyId(): string {
-    return process.env.RAZORPAY_KEY_ID?.trim() || "";
-  }
-
-  private getKeySecret(): string {
-    return process.env.RAZORPAY_KEY_SECRET?.trim() || "";
-  }
-
-  private getWebhookSecret(): string {
-    return process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
-  }
-
   getMode(): "test" | "live" {
-    return process.env.RAZORPAY_MODE === "live" ? "live" : "test";
+    return resolveEnvConfig().mode;
   }
 
   isEnabled(): boolean {
-    if (process.env.RAZORPAY_ENABLED !== "true") {
-      return false;
-    }
-    const keyId = this.getKeyId();
-    const keySecret = this.getKeySecret();
-    if (!keyId || !keySecret) {
-      return false;
-    }
-    if (this.getMode() === "live" && !keyId.startsWith("rzp_live_")) {
-      return false;
-    }
-    return true;
+    return resolveEnvConfig().enabled;
   }
 
-  private getAuthHeader(): string {
-    const token = Buffer.from(`${this.getKeyId()}:${this.getKeySecret()}`).toString("base64");
-    return `Basic ${token}`;
+  async getConfig(): Promise<ResolvedRazorpayConfig> {
+    const envCfg = resolveEnvConfig();
+    if (envCfg.enabled) {
+      return envCfg;
+    }
+
+    if (!isDatabaseConfigured()) {
+      return envCfg;
+    }
+
+    try {
+      const dbSettings = await prisma.siteSettings.findUnique({
+        where: { key: "default" },
+        select: {
+          razorpayEnabled: true,
+          razorpayMode: true,
+          razorpayKeyId: true,
+          razorpayKeySecret: true,
+          razorpayWebhookSecret: true,
+        },
+      });
+
+      if (!dbSettings) {
+        return envCfg;
+      }
+
+      const mode: "test" | "live" =
+        cleanSecretValue(dbSettings.razorpayMode).toLowerCase() === "live" ? "live" : "test";
+      const keyId = cleanSecretValue(dbSettings.razorpayKeyId) || envCfg.keyId;
+      const keySecret = cleanSecretValue(dbSettings.razorpayKeySecret) || envCfg.keySecret;
+      const webhookSecret =
+        cleanSecretValue(dbSettings.razorpayWebhookSecret) || envCfg.webhookSecret;
+      const hasValidKeyForMode = mode === "live" ? keyId.startsWith("rzp_live_") : Boolean(keyId);
+      const enabled = Boolean(dbSettings.razorpayEnabled) && hasValidKeyForMode && Boolean(keySecret);
+
+      return { enabled, mode, keyId, keySecret, webhookSecret };
+    } catch {
+      return envCfg;
+    }
+  }
+
+  async isEnabledAsync(): Promise<boolean> {
+    return (await this.getConfig()).enabled;
   }
 
   async createOrder(input: CreateGatewayOrderInput): Promise<CreateGatewayOrderResult> {
-    if (!this.isEnabled()) {
+    const cfg = await this.getConfig();
+    if (!cfg.enabled) {
       throw new Error(
         "Razorpay is not active. Configure RAZORPAY_ENABLED=true and valid server credentials.",
       );
     }
 
+    const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
     const response = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
       headers: {
-        Authorization: this.getAuthHeader(),
+        Authorization: authHeader,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -88,54 +169,42 @@ export class RazorpayPaymentProvider implements PaymentProvider {
       providerOrderId: data.id,
       amountInPaise: data.amount,
       currency: data.currency,
-      publicKeyId: this.getKeyId(),
-      mode: this.getMode(),
+      publicKeyId: cfg.keyId,
+      mode: cfg.mode,
     };
   }
 
   verifySignature(input: VerifyPaymentInput): boolean {
-    const secret = this.getKeySecret();
-    if (!secret) return false;
+    return verifyRazorpayPaymentSignature(input, resolveEnvConfig().keySecret);
+  }
 
-    const payload = `${input.providerOrderId}|${input.providerPaymentId}`;
-    const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
-
-    const expectedBuf = Buffer.from(expected, "utf8");
-    const receivedBuf = Buffer.from(input.providerSignature, "utf8");
-    if (expectedBuf.length !== receivedBuf.length) {
-      return false;
-    }
-    return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+  async verifySignatureAsync(input: VerifyPaymentInput): Promise<boolean> {
+    const cfg = await this.getConfig();
+    return verifyRazorpayPaymentSignature(input, cfg.keySecret);
   }
 
   verifyWebhookSignature(rawBody: string, signature: string): boolean {
-    const webhookSecret = this.getWebhookSecret();
-    if (!webhookSecret || !signature) return false;
+    return verifyRazorpayWebhookHmac(rawBody, signature, resolveEnvConfig().webhookSecret);
+  }
 
-    const expected = crypto
-      .createHmac("sha256", webhookSecret)
-      .update(rawBody)
-      .digest("hex");
-
-    const expectedBuf = Buffer.from(expected, "utf8");
-    const receivedBuf = Buffer.from(signature, "utf8");
-    if (expectedBuf.length !== receivedBuf.length) {
-      return false;
-    }
-    return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+  async verifyWebhookSignatureAsync(rawBody: string, signature: string): Promise<boolean> {
+    const cfg = await this.getConfig();
+    return verifyRazorpayWebhookHmac(rawBody, signature, cfg.webhookSecret);
   }
 
   async createRefund(input: RefundPaymentInput): Promise<RefundPaymentResult> {
-    if (!this.isEnabled()) {
+    const cfg = await this.getConfig();
+    if (!cfg.enabled) {
       throw new Error("Razorpay is not enabled for automated refunds.");
     }
 
+    const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
     const response = await fetch(
       `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}/refund`,
       {
         method: "POST",
         headers: {
-          Authorization: this.getAuthHeader(),
+          Authorization: authHeader,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({

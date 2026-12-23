@@ -131,15 +131,23 @@ test("Razorpay signature and webhook HMAC verification", () => {
   process.env.RAZORPAY_MODE = "live";
   assert.equal(provider.isEnabled(), false);
 
-  process.env.RAZORPAY_KEY_SECRET = prevSecret;
-  process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhook;
-  process.env.RAZORPAY_ENABLED = prevEnabled;
-  process.env.RAZORPAY_KEY_ID = prevKey;
-  process.env.RAZORPAY_MODE = prevMode;
+  if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+  else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+  if (prevWebhook === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+  else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhook;
+  if (prevEnabled === undefined) delete process.env.RAZORPAY_ENABLED;
+  else process.env.RAZORPAY_ENABLED = prevEnabled;
+  if (prevKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+  else process.env.RAZORPAY_KEY_ID = prevKey;
+  if (prevMode === undefined) delete process.env.RAZORPAY_MODE;
+  else process.env.RAZORPAY_MODE = prevMode;
 });
 
 test("Launch readiness flags missing business fields honestly", () => {
+  const prevEnabled = process.env.RAZORPAY_ENABLED;
+  delete process.env.RAZORPAY_ENABLED;
   const result = evaluateLaunchReadiness(null, []);
+  if (prevEnabled !== undefined) process.env.RAZORPAY_ENABLED = prevEnabled;
   assert.equal(result.readyForGatewayReview, false);
   assert.equal(result.completedCount, 0);
 

@@ -44,12 +44,13 @@ export async function POST(request: Request) {
 
     const { address, paymentMethod, couponCode, notes, items } = parsed.data;
     const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+    const rzpConfig = await razorpayProvider.getConfig();
 
     if (paymentMethod === "COD" && !settings?.codEnabled) {
       return apiError("Cash on Delivery is currently disabled by store settings.", 400);
     }
 
-    if (paymentMethod === "RAZORPAY" && !razorpayProvider.isEnabled()) {
+    if (paymentMethod === "RAZORPAY" && !rzpConfig.enabled) {
       return apiError(
         "Online payment via Razorpay is not yet active. Configure merchant credentials on the server to enable online checkout.",
         503,
@@ -194,7 +195,7 @@ export async function POST(request: Request) {
           amount: quote.totalAmount,
           currency: "INR",
           status: "PENDING",
-          mode: paymentMethod === "RAZORPAY" ? razorpayProvider.getMode() : "cod",
+          mode: paymentMethod === "RAZORPAY" ? rzpConfig.mode : "cod",
           failureReason: null,
           rawPayload: null,
           createdAt: now,

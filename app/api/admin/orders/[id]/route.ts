@@ -218,7 +218,7 @@ export async function PATCH(
       if (
         data.triggerGatewayRefund &&
         capturedPayment?.providerPaymentId &&
-        razorpayProvider.isEnabled()
+        (await razorpayProvider.isEnabledAsync())
       ) {
         const res = await razorpayProvider.createRefund({
           providerPaymentId: capturedPayment.providerPaymentId,
