@@ -6,6 +6,7 @@ import { slugify } from "@/lib/utils/format";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const collectionSchema = z.object({
   id: z.string().optional(),
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
       summary: `Created collection ${collection.name}`,
       request,
     });
+    revalidateStorefront([`/collections/${collection.slug}`]);
     return NextResponse.json({ ok: true, collection }, { status: 201 });
   } catch (err) {
     return handleAdminError(err);
@@ -94,6 +96,7 @@ export async function PATCH(request: Request) {
       summary: `Updated collection ${collection.name}`,
       request,
     });
+    revalidateStorefront([`/collections/${collection.slug}`]);
     return NextResponse.json({ ok: true, collection });
   } catch (err) {
     return handleAdminError(err);
@@ -115,6 +118,7 @@ export async function DELETE(request: Request) {
       summary: `Deleted collection ${id}`,
       request,
     });
+    revalidateStorefront();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleAdminError(err);

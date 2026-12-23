@@ -19,24 +19,20 @@ export function LatestDropsSection({
   if (!newArrivals.length && !bestsellers.length) return null;
 
   const seenIds = new Set<string>();
-  const seenImages = new Set<string>();
   const products = rawProducts.filter((p) => {
     if (seenIds.has(p.id)) return false;
-    const primaryUrl = p.images.find((i) => i.isPrimary)?.url ?? p.images[0]?.url ?? "";
-    if (primaryUrl && seenImages.has(primaryUrl)) return false;
     seenIds.add(p.id);
-    if (primaryUrl) seenImages.add(primaryUrl);
     return true;
   });
 
   return (
-    <section className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-16 sm:py-24 border-b border-[#E4EAF2]">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 mb-10 border-b border-[#E4EAF2]">
+    <section className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-16 sm:py-24 border-b border-[var(--theme-border)]">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 mb-10 border-b border-[var(--theme-border)]">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1677FF] mb-2">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--theme-primary)] mb-2">
             02 / Curated Drops
           </p>
-          <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[#07111F]">
+          <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[var(--theme-text)]">
             THE LATEST FROM TGD
           </h2>
         </div>

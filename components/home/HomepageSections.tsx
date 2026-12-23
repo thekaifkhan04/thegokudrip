@@ -20,25 +20,24 @@ export function ShopByCategorySection({
     isActive?: boolean;
   }[];
 }) {
-  const prefersReducedMotion = useReducedMotion();
   const visible = categories.filter((c) => c.isActive !== false);
   if (!visible.length) return null;
 
   return (
-    <section className="bg-white border-b border-[#E4EAF2]">
+    <section className="bg-[var(--theme-bg)] border-b border-[var(--theme-border)]">
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-16 sm:py-24">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 mb-10 border-b border-[#E4EAF2]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 mb-10 border-b border-[var(--theme-border)]">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1677FF] mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--theme-primary)] mb-2">
               03 / Silhouettes
             </p>
-            <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[#07111F]">
+            <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[var(--theme-text)]">
               Shop by Category
             </h2>
           </div>
           <Link
             href="/shop"
-            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#07111F] hover:text-[#1677FF] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[var(--theme-text)] hover:text-[var(--theme-primary)] transition-colors"
           >
             Explore Catalog <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -49,14 +48,8 @@ export function ShopByCategorySection({
             visible.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4"
           }`}
         >
-          {visible.map((cat, idx) => (
-            <motion.div
-              key={cat.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-50px" }}
-              transition={{ duration: 0.35, delay: idx * 0.04 }}
-            >
+          {visible.map((cat) => (
+            <div key={cat.id}>
               <Link
                 href={`/shop?category=${cat.slug}`}
                 className="group block rounded-none overflow-hidden bg-[#07111F]"
@@ -80,7 +73,7 @@ export function ShopByCategorySection({
                   </div>
                 </div>
               </Link>
-            </motion.div>
+            </div>
           ))}
         </div>
       </div>
@@ -197,36 +190,36 @@ export function FaqSection({ settings }: { settings: PublicSiteSettings }) {
   return (
     <section
       aria-label="Frequently Asked Questions"
-      className="sticky top-16 z-0 bg-white border-t border-[#E4EAF2]"
+      className="sticky top-16 z-0 bg-[var(--theme-bg)] border-t border-[var(--theme-border)]"
     >
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
         <div className="lg:col-span-4 space-y-4">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1677FF]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--theme-primary)]">
             04 / Frequently Asked
           </p>
-          <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[#07111F]">
+          <h2 className="font-display font-bold text-xl sm:text-2xl lg:text-3xl uppercase tracking-[0.04em] text-[var(--theme-text)]">
             Questions &amp; Care
           </h2>
-          <p className="text-sm text-[#7D8795] leading-relaxed max-w-sm">
+          <p className="text-sm text-[var(--theme-muted)] leading-relaxed max-w-sm">
             Sizing, shipping, order tracking, and garment care essentials.
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-5">
             <Link
               href="/faqs"
-              className="text-xs font-bold uppercase tracking-[0.14em] text-[#07111F] hover:text-[#1677FF] inline-flex items-center gap-1.5 transition-colors"
+              className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--theme-text)] hover:text-[var(--theme-primary)] inline-flex items-center gap-1.5 transition-colors"
             >
               All FAQs <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               href="/contact-us"
-              className="text-xs font-bold uppercase tracking-[0.14em] text-[#7D8795] hover:text-[#07111F] transition-colors"
+              className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--theme-muted)] hover:text-[var(--theme-text)] transition-colors"
             >
               Contact Support
             </Link>
           </div>
         </div>
 
-        <div className="lg:col-span-8 border-y border-[#E4EAF2] divide-y divide-[#E4EAF2]">
+        <div className="lg:col-span-8 border-y border-[var(--theme-border)] divide-y divide-[var(--theme-border)]">
           {faqs.map((item, idx) => {
             const isOpen = openIndex === idx;
             return (
@@ -237,10 +230,10 @@ export function FaqSection({ settings }: { settings: PublicSiteSettings }) {
                   onClick={() => setOpenIndex(isOpen ? null : idx)}
                   className="w-full py-5 flex items-center justify-between gap-6 text-left group"
                 >
-                  <span className="text-sm sm:text-[15px] font-semibold text-[#07111F] group-hover:text-[#1677FF] transition-colors">
+                  <span className="text-sm sm:text-[15px] font-semibold text-[var(--theme-text)] group-hover:text-[var(--theme-primary)] transition-colors">
                     {item.q}
                   </span>
-                  <span className="flex-shrink-0 text-[#07111F]/60 group-hover:text-[#1677FF] transition-colors">
+                  <span className="flex-shrink-0 text-[var(--theme-text)]/60 group-hover:text-[var(--theme-primary)] transition-colors">
                     {isOpen ? (
                       <Minus className="w-4 h-4" />
                     ) : (

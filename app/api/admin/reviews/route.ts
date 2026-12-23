@@ -5,6 +5,7 @@ import { requireAdminSession } from "@/lib/auth/session";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const reviewModerationSchema = z.object({
   id: z.string().min(1),
@@ -56,6 +57,7 @@ export async function PATCH(request: Request) {
       request,
     });
 
+    revalidateStorefront();
     return NextResponse.json({ ok: true, review });
   } catch (err) {
     return handleAdminError(err);
@@ -81,6 +83,7 @@ export async function DELETE(request: Request) {
       request,
     });
 
+    revalidateStorefront();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleAdminError(err);

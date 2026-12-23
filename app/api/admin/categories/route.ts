@@ -6,6 +6,7 @@ import { slugify } from "@/lib/utils/format";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const categorySchema = z.object({
   id: z.string().optional(),
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
       summary: `Created category ${category.name}`,
       request,
     });
+    revalidateStorefront();
     return NextResponse.json({ ok: true, category }, { status: 201 });
   } catch (err) {
     return handleAdminError(err);
@@ -96,6 +98,7 @@ export async function PATCH(request: Request) {
       summary: `Updated category ${category.name}`,
       request,
     });
+    revalidateStorefront();
     return NextResponse.json({ ok: true, category });
   } catch (err) {
     return handleAdminError(err);
@@ -125,6 +128,7 @@ export async function DELETE(request: Request) {
         summary: `Archived category ${archived.name}`,
         request,
       });
+      revalidateStorefront();
       return NextResponse.json({ ok: true, archived: true, category: archived });
     }
 
@@ -137,6 +141,7 @@ export async function DELETE(request: Request) {
       summary: `Deleted category ${id}`,
       request,
     });
+    revalidateStorefront();
     return NextResponse.json({ ok: true, deleted: true });
   } catch (err) {
     return handleAdminError(err);

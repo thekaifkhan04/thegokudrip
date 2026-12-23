@@ -23,6 +23,7 @@ export function InteractiveWardrobe({
 }) {
   const prefersReducedMotion = useReducedMotion();
   const { addToCart, notify } = useStore();
+  const sectionRef = useRef<HTMLElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const isTeleportingRef = useRef(false);
@@ -88,14 +89,42 @@ export function InteractiveWardrobe({
   }, [products]);
 
   useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || !requiredVariants.length) return;
+
     let mounted = true;
-    ensureWardrobe3DSprites(requiredVariants).then(({ sprites, railUrl: nextRailUrl }) => {
-      if (!mounted) return;
-      setSpritesMap(new Map(sprites));
-      if (nextRailUrl) setRailUrl(nextRailUrl);
-    });
+    let loaded = false;
+    const loadSprites = () => {
+      if (loaded) return;
+      loaded = true;
+      ensureWardrobe3DSprites(requiredVariants).then(({ sprites, railUrl: nextRailUrl }) => {
+        if (!mounted) return;
+        setSpritesMap(new Map(sprites));
+        if (nextRailUrl) setRailUrl(nextRailUrl);
+      });
+    };
+
+    if (typeof IntersectionObserver === "undefined") {
+      loadSprites();
+      return () => {
+        mounted = false;
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadSprites();
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "500px 0px" },
+    );
+    observer.observe(el);
+
     return () => {
       mounted = false;
+      observer.disconnect();
     };
   }, [requiredVariants]);
 
@@ -302,9 +331,10 @@ export function InteractiveWardrobe({
 
   return (
     <section
+      ref={sectionRef}
       id="wardrobe"
       aria-label="Interactive Hanging Wardrobe"
-      className="relative bg-white text-[#07111F] py-16 sm:py-24 border-b border-[#E4EAF2] overflow-hidden"
+      className="relative bg-[var(--theme-bg)] text-[var(--theme-text)] py-16 sm:py-24 border-b border-[var(--theme-border)] overflow-hidden"
     >
       <div className="relative z-10 max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10">
         {/* Header Row */}
@@ -328,14 +358,16 @@ export function InteractiveWardrobe({
 
         {/* Continuous Horizontal Rack Area */}
         <div className="relative">
-          {/* Soft White Edge Fades (clean 24px edge feather on mobile, wider on desktop) */}
+          {/* Soft Edge Fades */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-[35] w-6 sm:w-24 lg:w-40 bg-gradient-to-r from-white via-white/45 to-transparent sm:via-white/75"
+            style={{ background: "linear-gradient(to right, var(--theme-bg), transparent)" }}
+            className="pointer-events-none absolute inset-y-0 left-0 z-[35] w-6 sm:w-24 lg:w-40"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 z-[35] w-6 sm:w-24 lg:w-40 bg-gradient-to-l from-white via-white/45 to-transparent sm:via-white/75"
+            style={{ background: "linear-gradient(to left, var(--theme-bg), transparent)" }}
+            className="pointer-events-none absolute inset-y-0 right-0 z-[35] w-6 sm:w-24 lg:w-40"
           />
 
           {products.length > 1 && (

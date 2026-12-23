@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -225,12 +224,14 @@ export function AdminDashboardShell() {
           >
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
-          <Link
+          <a
             href="/"
+            target="_blank"
+            rel="noopener noreferrer"
             className="rounded-none border border-white/20 px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#318BFF] hover:text-[#A9D3FF] transition-colors"
           >
             Storefront <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
+          </a>
           <button
             type="button"
             onClick={handleLogout}

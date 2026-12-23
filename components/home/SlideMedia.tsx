@@ -71,8 +71,8 @@ export function SlideMedia({
         src={src}
         alt={alt}
         fill
-        loading="eager"
-        preload={preload}
+        loading={preload || isActive ? "eager" : "lazy"}
+        priority={preload}
         sizes={sizes}
         className={mediaClass}
       />
@@ -84,7 +84,7 @@ export function SlideMedia({
     <img
       src={src}
       alt={alt}
-      loading="eager"
+      loading={preload || isActive ? "eager" : "lazy"}
       draggable={false}
       className={`w-full h-full ${mediaClass}`}
     />

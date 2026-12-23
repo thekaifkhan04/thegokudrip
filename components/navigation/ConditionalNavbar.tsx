@@ -32,11 +32,13 @@ export function ConditionalNavbar({
 
   useEffect(() => {
     if (!isHome) {
-      setShowOnHome(false);
+      Promise.resolve().then(() => setShowOnHome(false));
       return;
     }
 
+    let rafId = 0;
     const checkPosition = () => {
+      rafId = 0;
       const target = document.getElementById("tgd-post-hero");
       const campaign = document.getElementById("tgd-campaign-cta");
       if (!target) {
@@ -48,12 +50,19 @@ export function ConditionalNavbar({
       setShowOnHome(postHeroAtTop && !campaignAtTop);
     };
 
-    checkPosition();
-    window.addEventListener("scroll", checkPosition, { passive: true });
-    window.addEventListener("resize", checkPosition, { passive: true });
+    const scheduleCheck = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(checkPosition);
+      }
+    };
+
+    scheduleCheck();
+    window.addEventListener("scroll", scheduleCheck, { passive: true });
+    window.addEventListener("resize", scheduleCheck, { passive: true });
     return () => {
-      window.removeEventListener("scroll", checkPosition);
-      window.removeEventListener("resize", checkPosition);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleCheck);
+      window.removeEventListener("resize", scheduleCheck);
     };
   }, [isHome]);
 

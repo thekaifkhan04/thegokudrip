@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { productUpsertSchema } from "@/lib/validations/schemas";
@@ -7,6 +6,7 @@ import { slugify } from "@/lib/utils/format";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 export async function PATCH(
   request: Request,
@@ -129,9 +129,10 @@ export async function PATCH(
       request,
     });
 
-    revalidatePath("/");
-    revalidatePath("/shop");
-    revalidatePath(`/product/${updated.slug}`);
+    revalidateStorefront([
+      `/product/${updated.slug}`,
+      ...updated.collectionSlugs.map((c) => `/collections/${c}`),
+    ]);
     return NextResponse.json({ ok: true, product: updated });
   } catch (err) {
     return handleAdminError(err);
@@ -166,6 +167,7 @@ export async function DELETE(
           summary: `Archived product ${archived.name} (has historical orders)`,
           request,
         });
+        revalidateStorefront([`/product/${archived.slug}`]);
         return NextResponse.json({
           ok: true,
           archived: true,
@@ -182,8 +184,7 @@ export async function DELETE(
         summary: `Permanently deleted product ${id}`,
         request,
       });
-      revalidatePath("/");
-      revalidatePath("/shop");
+      revalidateStorefront();
       return NextResponse.json({ ok: true, deleted: true });
     }
 
@@ -199,8 +200,7 @@ export async function DELETE(
       summary: `Archived product ${archived.name}`,
       request,
     });
-    revalidatePath("/");
-    revalidatePath("/shop");
+    revalidateStorefront([`/product/${archived.slug}`]);
     return NextResponse.json({ ok: true, archived: true, product: archived });
   } catch (err) {
     return handleAdminError(err);

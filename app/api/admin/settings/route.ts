@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/services/default-catalog";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const settingsPatchSchema = z
   .object({
@@ -113,7 +113,14 @@ export async function PATCH(request: Request) {
       request,
     });
 
-    revalidatePath("/");
+    revalidateStorefront([
+      "/return-policy",
+      "/refund-policy",
+      "/cancellation-policy",
+      "/shipping-policy",
+      "/privacy-policy",
+      "/terms-and-conditions",
+    ]);
     return NextResponse.json({ ok: true, settings: updated });
   } catch (err) {
     return handleAdminError(err);

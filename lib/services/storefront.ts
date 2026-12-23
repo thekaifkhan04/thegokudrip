@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import {
@@ -141,7 +143,7 @@ function resolveHomepageSlides(
   }
 
   if (resolved.length > 0) {
-    return resolved.slice(0, 3);
+    return resolved;
   }
 
   // Graceful fallback to active featured products if all configured slides expired or became unavailable
@@ -363,19 +365,71 @@ function getPreviewFallbackCatalog(): {
   return { categories, collections, products };
 }
 
-export async function getPublicSiteSettings(): Promise<PublicSiteSettings> {
+async function runStorefrontCached<T>(keyParts: string[], fn: () => Promise<T>): Promise<T> {
+  if (!isDatabaseConfigured()) {
+    return fn();
+  }
+  try {
+    return await unstable_cache(fn, keyParts, {
+      tags: ["storefront"],
+      revalidate: 300,
+    })();
+  } catch (err) {
+    if (err instanceof Error && /incrementalCache/i.test(err.message)) {
+      return fn();
+    }
+    throw err;
+  }
+}
+
+export const getPublicSiteSettings = cache(async (): Promise<PublicSiteSettings> => {
   if (!isDatabaseConfigured()) {
     return toPublicSettings(null);
   }
   try {
-    const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+    const settings = await runStorefrontCached(["storefront-site-settings"], async () => {
+      return prisma.siteSettings.findUnique({ where: { key: "default" } });
+    });
     return toPublicSettings(settings);
   } catch {
     return toPublicSettings(null);
   }
-}
+});
 
-export async function getHomepageData() {
+export const getLayoutNavigation = cache(async () => {
+  const fallbackCategories = SEED_CATEGORIES.map((c) => ({ name: c.name, slug: c.slug }));
+  const fallbackCollections = SEED_COLLECTIONS.map((c) => ({ name: c.name, slug: c.slug }));
+
+  if (!isDatabaseConfigured()) {
+    return { categories: fallbackCategories, collections: fallbackCollections };
+  }
+
+  try {
+    return await runStorefrontCached(["storefront-layout-nav"], async () => {
+      const [dbCats, dbCols] = await Promise.all([
+        prisma.category.findMany({
+          where: { isActive: true },
+          select: { name: true, slug: true },
+          orderBy: { sortOrder: "asc" },
+        }),
+        prisma.collection.findMany({
+          where: { isActive: true },
+          select: { name: true, slug: true },
+          orderBy: { sortOrder: "asc" },
+        }),
+      ]);
+      const categories = dbCats.length
+        ? dbCats.filter((c) => c.slug !== "puff-print-t-shirts")
+        : fallbackCategories;
+      const collections = dbCols.length ? dbCols : fallbackCollections;
+      return { categories, collections };
+    });
+  } catch {
+    return { categories: fallbackCategories, collections: fallbackCollections };
+  }
+});
+
+export const getHomepageData = cache(async () => {
   const settings = await getPublicSiteSettings();
 
   if (!isDatabaseConfigured()) {
@@ -397,33 +451,44 @@ export async function getHomepageData() {
   }
 
   try {
-    const [categories, collections, activeProducts, reviews] = await Promise.all([
-      prisma.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
-      prisma.collection.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
-      prisma.product.findMany({
-        where: { isActive: true },
-        include: {
-          category: true,
-          images: { orderBy: { sortOrder: "asc" } },
-          variants: { where: { isActive: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.review.findMany({
-        where: { isApproved: true },
-        include: { product: { select: { name: true, slug: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 6,
-      }),
-    ]);
+    const { categories, collections, activeProducts, reviews } = await runStorefrontCached(
+      ["storefront-homepage-catalog"],
+      async () => {
+        const [cats, cols, prods, revs] = await Promise.all([
+          prisma.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+          prisma.collection.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+          prisma.product.findMany({
+            where: { isActive: true },
+            include: {
+              category: true,
+              images: { orderBy: { sortOrder: "asc" } },
+              variants: { where: { isActive: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          }),
+          prisma.review.findMany({
+            where: { isApproved: true },
+            include: { product: { select: { name: true, slug: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 6,
+          }),
+        ]);
+        return { categories: cats, collections: cols, activeProducts: prods, reviews: revs };
+      },
+    );
 
     const heroProducts =
       settings.heroProductIds.length > 0
         ? activeProducts.filter((p) => settings.heroProductIds.includes(p.id))
         : activeProducts.filter((p) => p.isFeatured);
 
+    const wardrobeIdSet = new Set(settings.wardrobeProductIds);
     const wardrobeProducts = activeProducts
-      .filter((p) => p.isWardrobeItem && Boolean(p.wardrobeImageUrl || p.images[0]?.url))
+      .filter(
+        (p) =>
+          (p.isWardrobeItem || wardrobeIdSet.has(p.id)) &&
+          Boolean(p.wardrobeImageUrl || p.images[0]?.url),
+      )
       .sort((a, b) => a.wardrobeOrder - b.wardrobeOrder);
 
     const visibleCategories = categories.filter((c) => c.slug !== "puff-print-t-shirts");
@@ -457,7 +522,7 @@ export async function getHomepageData() {
       reviews: [],
     };
   }
-}
+});
 
 export interface ShopFilterParams {
   q?: string;
@@ -614,7 +679,7 @@ export async function queryShopProducts(params: ShopFilterParams) {
   };
 }
 
-export async function getProductBySlug(slug: string) {
+export const getProductBySlug = cache(async (slug: string) => {
   if (!isDatabaseConfigured()) {
     const preview = getPreviewFallbackCatalog();
     const product = preview.products.find((p) => p.slug === slug) ?? null;
@@ -628,41 +693,43 @@ export async function getProductBySlug(slug: string) {
     };
   }
 
-  const product = await prisma.product.findUnique({
-    where: { slug },
-    include: {
-      category: true,
-      images: { orderBy: { sortOrder: "asc" } },
-      variants: { where: { isActive: true } },
-    },
-  });
-
-  if (!product || !product.isActive) return null;
-
-  const [reviews, relatedProducts] = await Promise.all([
-    prisma.review.findMany({
-      where: { productId: product.id, isApproved: true },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.product.findMany({
-      where: {
-        isActive: true,
-        categoryId: product.categoryId,
-        id: { not: product.id },
-      },
+  return runStorefrontCached(["storefront-product", slug], async () => {
+    const product = await prisma.product.findUnique({
+      where: { slug },
       include: {
         category: true,
         images: { orderBy: { sortOrder: "asc" } },
         variants: { where: { isActive: true } },
       },
-      take: 4,
-    }),
-  ]);
+    });
 
-  return { product, reviews, relatedProducts };
-}
+    if (!product || !product.isActive) return null;
 
-export async function getPolicyBySlug(slug: string) {
+    const [reviews, relatedProducts] = await Promise.all([
+      prisma.review.findMany({
+        where: { productId: product.id, isApproved: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.product.findMany({
+        where: {
+          isActive: true,
+          categoryId: product.categoryId,
+          id: { not: product.id },
+        },
+        include: {
+          category: true,
+          images: { orderBy: { sortOrder: "asc" } },
+          variants: { where: { isActive: true } },
+        },
+        take: 4,
+      }),
+    ]);
+
+    return { product, reviews, relatedProducts };
+  });
+});
+
+export const getPolicyBySlug = cache(async (slug: string) => {
   const settings = await getPublicSiteSettings();
   const fallback = DEFAULT_POLICIES.find((p) => p.slug === slug) ?? null;
 
@@ -671,12 +738,14 @@ export async function getPolicyBySlug(slug: string) {
   }
 
   try {
-    const dbPolicy = await prisma.policyPage.findUnique({ where: { slug } });
+    const dbPolicy = await runStorefrontCached(["storefront-policy", slug], async () => {
+      return prisma.policyPage.findUnique({ where: { slug } });
+    });
     return { policy: dbPolicy ?? fallback, settings };
   } catch {
     return { policy: fallback, settings };
   }
-}
+});
 
 export function interpolatePolicyText(text: string, settings: PublicSiteSettings): string {
   const replacements: Record<string, string> = {

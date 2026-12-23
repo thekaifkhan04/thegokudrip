@@ -6,11 +6,10 @@ import { ConditionalNavbar } from "@/components/navigation/ConditionalNavbar";
 import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { RouteTransitionOverlay } from "@/components/navigation/RouteTransitionOverlay";
-import { ComingSoonModal } from "@/components/storefront/ComingSoonModal";
-import { getPublicSiteSettings } from "@/lib/services/storefront";
-import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
-import { SEED_CATEGORIES, SEED_COLLECTIONS } from "@/lib/services/default-catalog";
+import { getLayoutNavigation, getPublicSiteSettings } from "@/lib/services/storefront";
 import { themeConfigToCssVars } from "@/lib/theme";
+
+export const dynamic = "force-dynamic";
 
 const syncopate = Syncopate({
   variable: "--font-syncopate",
@@ -68,39 +67,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const settings = await getPublicSiteSettings();
+  const [settings, { categories, collections }] = await Promise.all([
+    getPublicSiteSettings(),
+    getLayoutNavigation(),
+  ]);
   const themeVars = themeConfigToCssVars(settings.themeConfig) as React.CSSProperties;
-  const hasOAuth = Boolean(
-    (process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()) ||
-      (process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim()),
-  );
-  const isComingSoon = process.env.NODE_ENV === "production" && !hasOAuth;
-
-  let categories = SEED_CATEGORIES.map((c) => ({ name: c.name, slug: c.slug }));
-  let collections = SEED_COLLECTIONS.map((c) => ({ name: c.name, slug: c.slug }));
-
-  if (isDatabaseConfigured()) {
-    try {
-      const [dbCats, dbCols] = await Promise.all([
-        prisma.category.findMany({
-          where: { isActive: true },
-          select: { name: true, slug: true },
-          orderBy: { sortOrder: "asc" },
-        }),
-        prisma.collection.findMany({
-          where: { isActive: true },
-          select: { name: true, slug: true },
-          orderBy: { sortOrder: "asc" },
-        }),
-      ]);
-      if (dbCats.length) {
-        categories = dbCats.filter((c) => c.slug !== "puff-print-t-shirts");
-      }
-      if (dbCols.length) collections = dbCols;
-    } catch {
-      // Keep fallback nav items if DB is temporarily unreachable
-    }
-  }
 
   return (
     <html
@@ -118,7 +89,6 @@ export default async function RootLayout({
           <main className="flex-1">{children}</main>
           <Footer settings={settings} categories={categories} />
           <CartDrawer settings={settings} />
-          <ComingSoonModal enabled={isComingSoon} />
           <RouteTransitionOverlay />
         </StoreProvider>
       </body>

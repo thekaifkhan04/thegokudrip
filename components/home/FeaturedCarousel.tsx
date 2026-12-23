@@ -1,17 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-  type MotionValue,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Menu, Search, ShoppingBag, X } from "lucide-react";
 import type { PublicSiteSettings, ResolvedCarouselSlide } from "@/lib/services/storefront";
 import { useStore } from "@/store/store-context";
@@ -36,22 +29,14 @@ interface SearchResultItem {
   images?: { url: string; isPrimary?: boolean }[];
 }
 
-interface LeavingSlideState {
-  index: number;
-  pivot: "left" | "right";
-  transitionKey: number;
-}
-
 function HeroSlideContent({
   slide,
   idx,
   isActive,
-  mediaScale,
 }: {
   slide: ResolvedCarouselSlide;
   idx: number;
   isActive: boolean;
-  mediaScale?: MotionValue<number>;
 }) {
   const product = slide.product;
   const displayAlt =
@@ -75,10 +60,7 @@ function HeroSlideContent({
       className="relative w-full h-full select-none overflow-hidden"
       style={{ background: "var(--theme-gradient)" }}
     >
-      <motion.div
-        style={mediaScale ? { scale: mediaScale } : undefined}
-        className="absolute inset-0 w-full h-full will-change-transform origin-center"
-      >
+      <div className="absolute inset-0 w-full h-full">
         <SlideMedia
           src={displayMedia}
           alt={displayAlt}
@@ -87,7 +69,7 @@ function HeroSlideContent({
           sizes="100vw"
           cutoutPaddingClass="p-6 sm:p-10 lg:p-14"
         />
-      </motion.div>
+      </div>
 
       {/* Subtle Editorial Scrims for Logo/Menu (top) and Headline/CTA (bottom) */}
       <div
@@ -128,136 +110,88 @@ function HeroSlideContent({
 export function FeaturedCarousel({
   slides,
   settings,
-  isComingSoon = false,
 }: {
   slides: ResolvedCarouselSlide[];
   settings?: PublicSiteSettings;
-  isComingSoon?: boolean;
 }) {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const { setIsCartOpen, cartCount } = useStore();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [leavingSlide, setLeavingSlide] = useState<LeavingSlideState | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isHeroAtTop, setIsHeroAtTop] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    const checkAuth = () => {
-      const isLocal =
-        window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1";
-      if (isLocal && window.localStorage.getItem("tgd_demo_user") === "true") {
-        if (active) setIsSignedIn(true);
-        return;
-      }
-      fetch("/api/auth/me")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (active) setIsSignedIn(Boolean(data?.user));
-        })
-        .catch(() => {
-          if (active) setIsSignedIn(false);
-        });
-    };
-    checkAuth();
-    window.addEventListener("tgd:auth-changed", checkAuth);
-    return () => {
-      active = false;
-      window.removeEventListener("tgd:auth-changed", checkAuth);
-    };
-  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const heroSectionRef = useRef<HTMLElement | null>(null);
   const [selectedNav, setSelectedNav] = useState<{
     href: string;
     label: string;
     deltaY: number;
   } | null>(null);
-  const announcements = React.useMemo(() => {
-    const base =
-      settings?.marqueeEnabled && Array.isArray(settings.marqueeItems)
-        ? settings.marqueeItems.map((item) => item.trim()).filter(Boolean)
-        : [];
-    if (isComingSoon) {
-      return ["SHOPPING STARTS SOON — OFFICIAL DROP OPENING SHORTLY", ...base];
-    }
-    return base;
-  }, [settings?.marqueeEnabled, settings?.marqueeItems, isComingSoon]);
   const touchStartX = useRef<number | null>(null);
-  const transitionCounter = useRef(0);
-  const heroContainerRef = useRef<HTMLDivElement | null>(null);
-  const [heroHeight, setHeroHeight] = useState(800);
 
-  const { scrollY } = useScroll();
-  const heroScale = useTransform(scrollY, [0, heroHeight], [1.1, 1]);
-  const heroShadowOpacity = useTransform(scrollY, [0, heroHeight], [0, 0.62]);
+  const marqueeEnabled = settings?.marqueeEnabled;
+  const marqueeItems = settings?.marqueeItems;
+  const announcements = useMemo(() => {
+    if (!marqueeEnabled || !Array.isArray(marqueeItems)) return [];
+    return marqueeItems.map((item) => item.trim()).filter(Boolean);
+  }, [marqueeEnabled, marqueeItems]);
 
+  // Check auth state lazily when menu opens (avoids extra API call on initial page load)
   useEffect(() => {
-    const updateHeight = () => {
-      if (heroContainerRef.current) {
-        setHeroHeight(heroContainerRef.current.offsetHeight || window.innerHeight || 800);
-      }
+    if (!menuOpen) return;
+    let active = true;
+    const isLocal =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    if (isLocal && window.localStorage.getItem("tgd_demo_user") === "true") {
+      Promise.resolve().then(() => {
+        if (active) setIsSignedIn(true);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active) setIsSignedIn(Boolean(data?.user));
+      })
+      .catch(() => {
+        if (active) setIsSignedIn(false);
+      });
+    return () => {
+      active = false;
     };
-    updateHeight();
-    window.addEventListener("resize", updateHeight, { passive: true });
-    return () => window.removeEventListener("resize", updateHeight);
-  }, []);
+  }, [menuOpen]);
 
   const safeSlides = slides.length > 0 ? slides : [];
   const total = safeSlides.length;
   const currentIdx = total > 0 ? activeIndex % total : 0;
 
-  const triggerSlideChange = useCallback(
-    (nextIndex: number, pivot: "left" | "right") => {
-      if (total <= 1 || nextIndex === currentIdx) return;
-      if (!prefersReducedMotion) {
-        transitionCounter.current += 1;
-        setLeavingSlide({
-          index: currentIdx,
-          pivot,
-          transitionKey: transitionCounter.current,
-        });
-      }
-      setActiveIndex(nextIndex);
-    },
-    [total, currentIdx, prefersReducedMotion]
-  );
-
   const goPrev = useCallback(() => {
     if (total <= 1 || menuOpen || searchOpen) return;
-    const prevIdx = (currentIdx - 1 + total) % total;
-    triggerSlideChange(prevIdx, "right");
-  }, [total, menuOpen, searchOpen, currentIdx, triggerSlideChange]);
+    setActiveIndex((prev) => (prev - 1 + total) % total);
+  }, [total, menuOpen, searchOpen]);
 
   const goNext = useCallback(() => {
     if (total <= 1 || menuOpen || searchOpen) return;
-    const nextIdx = (currentIdx + 1) % total;
-    triggerSlideChange(nextIdx, "left");
-  }, [total, menuOpen, searchOpen, currentIdx, triggerSlideChange]);
+    setActiveIndex((prev) => (prev + 1) % total);
+  }, [total, menuOpen, searchOpen]);
 
   const handleOpenMenu = useCallback(() => {
-    if (!prefersReducedMotion && !searchOpen) {
-      transitionCounter.current += 1;
-      setLeavingSlide({
-        index: currentIdx,
-        pivot: "left",
-        transitionKey: transitionCounter.current,
-      });
-    }
     setSearchOpen(false);
     setSelectedNav(null);
     setMenuOpen(true);
     HERO_MENU_ITEMS.forEach((item) => {
       router.prefetch(item.href);
     });
-  }, [currentIdx, prefersReducedMotion, searchOpen, router]);
+  }, [router]);
 
   const handleCloseMenu = useCallback(() => {
     setMenuOpen(false);
@@ -269,14 +203,6 @@ export function FeaturedCarousel({
   }, []);
 
   const handleOpenSearch = useCallback(() => {
-    if (!prefersReducedMotion && !menuOpen) {
-      transitionCounter.current += 1;
-      setLeavingSlide({
-        index: currentIdx,
-        pivot: "left",
-        transitionKey: transitionCounter.current,
-      });
-    }
     setMenuOpen(false);
     setSelectedNav(null);
     setSearchOpen(true);
@@ -284,10 +210,13 @@ export function FeaturedCarousel({
     window.setTimeout(() => {
       searchInputRef.current?.focus();
     }, 80);
-  }, [currentIdx, prefersReducedMotion, menuOpen, router]);
+  }, [router]);
 
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false);
+    setSearchQuery("");
+    setSearchResults([]);
+    setIsSearching(false);
     setIsPaused(false);
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -305,7 +234,7 @@ export function FeaturedCarousel({
       setIsPaused(false);
       router.push(href);
     },
-    [prefersReducedMotion, router]
+    [prefersReducedMotion, router],
   );
 
   const handleMenuLinkClick = useCallback(
@@ -325,17 +254,15 @@ export function FeaturedCarousel({
 
       setSelectedNav({ href: item.href, label: item.label, deltaY });
 
-      // After other items fade out & clicked item moves to center, hand off to
-      // RouteTransitionOverlay (zoom-out + blur fade) while navigating behind it.
       window.setTimeout(() => {
         triggerMenuPageTransition({ label: item.label });
         setMenuOpen(false);
         setSelectedNav(null);
         setIsPaused(false);
         router.push(item.href);
-      }, 300);
+      }, 280);
     },
-    [selectedNav, prefersReducedMotion, handleCloseMenu, router]
+    [selectedNav, prefersReducedMotion, handleCloseMenu, router],
   );
 
   // Live debounced product search while Search dialog is open
@@ -343,8 +270,6 @@ export function FeaturedCarousel({
     if (!searchOpen) return;
     const trimmed = searchQuery.trim();
     if (!trimmed) {
-      setSearchResults([]);
-      setIsSearching(false);
       return;
     }
 
@@ -354,7 +279,7 @@ export function FeaturedCarousel({
       try {
         const res = await fetch(
           `/api/products?q=${encodeURIComponent(trimmed)}&limit=4`,
-          { signal: controller.signal }
+          { signal: controller.signal },
         );
         const data = await res.json();
         if (data?.ok && Array.isArray(data.items)) {
@@ -373,21 +298,17 @@ export function FeaturedCarousel({
     };
   }, [searchQuery, searchOpen]);
 
-  // Pause hero transitions once the user starts scrolling and the next section overrides it
+  // Pause auto-advance once the user scrolls past the hero
   useEffect(() => {
     const updateScrollState = () => {
-      const atTop = window.scrollY <= 8;
-      setIsHeroAtTop(atTop);
-      if (!atTop) {
-        setLeavingSlide(null);
-      }
+      setIsHeroAtTop(window.scrollY <= 8);
     };
     updateScrollState();
     window.addEventListener("scroll", updateScrollState, { passive: true });
     return () => window.removeEventListener("scroll", updateScrollState);
   }, []);
 
-  // Auto-advance interval pauses when menu/search is open or when scrolled past top
+  // Auto-advance slides with clean crossfade
   useEffect(() => {
     if (total <= 1 || isPaused || menuOpen || searchOpen || !isHeroAtTop || prefersReducedMotion) {
       return;
@@ -400,17 +321,16 @@ export function FeaturedCarousel({
 
   if (total === 0) return null;
 
-  const leavingData = leavingSlide ? safeSlides[leavingSlide.index] : null;
   const logoSrc = settings?.logoUrl || "/brand/tgd-hair-logo-white.png";
 
   return (
     <section
+      ref={heroSectionRef}
       aria-label="Featured Promotional Hero"
       aria-roledescription="carousel"
       className="sticky top-0 z-0 w-full overflow-hidden"
     >
       <div
-        ref={heroContainerRef}
         tabIndex={0}
         onFocusCapture={() => setIsPaused(true)}
         onBlurCapture={() => setIsPaused(false)}
@@ -511,9 +431,13 @@ export function FeaturedCarousel({
                     {[...announcements, ...announcements, ...announcements].map((item, i) => (
                       <span
                         key={`${i}-${item}`}
-                        className="inline-flex items-center gap-3.5 pr-6 text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF4D00] drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                        className="inline-flex items-center gap-3.5 pr-6 text-[11px] font-bold uppercase tracking-[0.2em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                        style={{ color: settings?.marqueeTextColor || "#FF4D00" }}
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D00] animate-pulse flex-shrink-0" />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: settings?.marqueeTextColor || "#FF4D00" }}
+                        />
                         <span>{item}</span>
                       </span>
                     ))}
@@ -562,9 +486,13 @@ export function FeaturedCarousel({
                   {[...announcements, ...announcements, ...announcements].map((item, i) => (
                     <span
                       key={`m-${i}-${item}`}
-                      className="inline-flex items-center gap-3 pr-5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF4D00] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                      className="inline-flex items-center gap-3 pr-5 text-[10px] font-bold uppercase tracking-[0.18em] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap"
+                      style={{ color: settings?.marqueeTextColor || "#FF4D00" }}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D00] animate-pulse flex-shrink-0" />
+                      <span
+                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: settings?.marqueeTextColor || "#FF4D00" }}
+                      />
                       <span>{item}</span>
                     </span>
                   ))}
@@ -574,14 +502,14 @@ export function FeaturedCarousel({
           )}
         </div>
 
-        {/* Base Layer: Keep all slides mounted & eagerly loaded; active slide sits at z-[1] */}
+        {/* Smooth GPU-composited Slide Crossfade (no tilting or falling animation) */}
         {safeSlides.map((slide, idx) => {
           const isActive = idx === currentIdx;
           return (
             <div
               key={slide.id}
               aria-hidden={!isActive || menuOpen || searchOpen}
-              className={`absolute inset-0 w-full h-full ${
+              className={`absolute inset-0 w-full h-full transition-opacity duration-500 ease-out ${
                 isActive ? "opacity-100 z-[1]" : "opacity-0 z-0 pointer-events-none"
               }`}
             >
@@ -589,13 +517,12 @@ export function FeaturedCarousel({
                 slide={slide}
                 idx={idx}
                 isActive={isActive && !menuOpen && !searchOpen}
-                mediaScale={prefersReducedMotion ? undefined : heroScale}
               />
             </div>
           );
         })}
 
-        {/* Centered Blurred Menu Layer (sits at z-[12], behind the swinging/dropping hero slide) */}
+        {/* Centered Blurred Menu Layer */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
@@ -603,8 +530,8 @@ export function FeaturedCarousel({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="absolute inset-0 z-[12] flex items-center justify-center bg-[#07111F]/72 backdrop-blur-xl px-6"
+              transition={{ duration: 0.22 }}
+              className="absolute inset-0 z-[12] flex items-center justify-center bg-[#07111F]/78 backdrop-blur-md px-6"
               onClick={handleCloseMenu}
             >
               <nav
@@ -630,7 +557,7 @@ export function FeaturedCarousel({
                         }}
                         transition={{
                           opacity: { duration: 0.16, ease: "easeOut" },
-                          y: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+                          y: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
                         }}
                       >
                         <Link
@@ -685,7 +612,7 @@ export function FeaturedCarousel({
           )}
         </AnimatePresence>
 
-        {/* Centered Blurred Search Dialog Layer (sits at z-[12], behind the swinging/dropping hero slide) */}
+        {/* Centered Blurred Search Dialog Layer */}
         <AnimatePresence>
           {searchOpen && (
             <motion.div
@@ -693,8 +620,8 @@ export function FeaturedCarousel({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="absolute inset-0 z-[12] flex items-center justify-center bg-[#07111F]/72 backdrop-blur-xl px-6"
+              transition={{ duration: 0.22 }}
+              className="absolute inset-0 z-[12] flex items-center justify-center bg-[#07111F]/78 backdrop-blur-md px-6"
               onClick={handleCloseSearch}
             >
               <div
@@ -723,7 +650,14 @@ export function FeaturedCarousel({
                     ref={searchInputRef}
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setSearchQuery(next);
+                      if (!next.trim()) {
+                        setSearchResults([]);
+                        setIsSearching(false);
+                      }
+                    }}
                     placeholder="Search tees, compression, trousers..."
                     className="flex-1 bg-transparent px-5 py-4 text-sm sm:text-base text-white placeholder:text-white/45 focus:outline-none rounded-none"
                   />
@@ -735,7 +669,6 @@ export function FeaturedCarousel({
                   </button>
                 </form>
 
-                {/* Live Search Results or Quick Searches */}
                 <div className="mt-5">
                   {searchQuery.trim() ? (
                     <div className="border border-white/15 bg-[#07111F]/65 divide-y divide-white/10">
@@ -777,14 +710,14 @@ export function FeaturedCarousel({
                             onClick={() =>
                               navigateWithZoomIn(
                                 tag,
-                                `/shop?q=${encodeURIComponent(tag)}`
+                                `/shop?q=${encodeURIComponent(tag)}`,
                               )
                             }
                             className="px-3.5 py-2 border border-white/20 text-white/80 hover:border-white hover:text-white hover:bg-white/10 text-[11px] font-semibold uppercase tracking-[0.12em] rounded-none transition-colors"
                           >
                             {tag}
                           </button>
-                        )
+                        ),
                       )}
                     </div>
                   )}
@@ -793,50 +726,6 @@ export function FeaturedCarousel({
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Broken-Pin Pendulum Leaving Layer: sits at z-[15] above the menu, swings once and drops away */}
-        {leavingSlide && leavingData && !prefersReducedMotion && (
-          <motion.div
-            key={leavingSlide.transitionKey}
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full z-[15] pointer-events-none will-change-transform shadow-[0_24px_60px_rgba(7,17,31,0.55)]"
-            style={{
-              transformOrigin: leavingSlide.pivot === "left" ? "0% 0%" : "100% 0%",
-            }}
-            initial={{ rotate: 0, x: "0%", y: "0%", opacity: 1 }}
-            animate={
-              leavingSlide.pivot === "left"
-                ? {
-                    rotate: [0, 14, 7, 26],
-                    x: ["0%", "0%", "0%", "-6%"],
-                    y: ["0%", "0%", "0%", "112%"],
-                    opacity: [1, 1, 1, 0.92],
-                  }
-                : {
-                    rotate: [0, -14, -7, -26],
-                    x: ["0%", "0%", "0%", "6%"],
-                    y: ["0%", "0%", "0%", "112%"],
-                    opacity: [1, 1, 1, 0.92],
-                  }
-            }
-            transition={{
-              duration: 0.92,
-              times: [0, 0.34, 0.58, 1],
-              ease: ["easeOut", "easeInOut", "easeIn"],
-            }}
-            onAnimationComplete={() => {
-              setLeavingSlide((curr) =>
-                curr?.transitionKey === leavingSlide.transitionKey ? null : curr
-              );
-            }}
-          >
-            <HeroSlideContent
-              slide={leavingData}
-              idx={leavingSlide.index}
-              isActive={false}
-            />
-          </motion.div>
-        )}
 
         {/* Minimal Bottom-Center Progress Bars */}
         {total > 1 && !menuOpen && !searchOpen && (
@@ -854,10 +743,7 @@ export function FeaturedCarousel({
                   role="tab"
                   aria-selected={isSelected}
                   aria-label={`Slide ${idx + 1}: ${s.heading}`}
-                  onClick={() => {
-                    if (idx === currentIdx) return;
-                    triggerSlideChange(idx, idx > currentIdx ? "left" : "right");
-                  }}
+                  onClick={() => setActiveIndex(idx)}
                   className={`h-[2px] rounded-none transition-all duration-200 ${
                     isSelected
                       ? "w-8 bg-white"
@@ -867,14 +753,6 @@ export function FeaturedCarousel({
               );
             })}
           </div>
-        )}
-        {/* Scroll-linked Shadow Overlay as the next section overrides the hero */}
-        {!prefersReducedMotion && (
-          <motion.div
-            aria-hidden="true"
-            style={{ opacity: heroShadowOpacity }}
-            className="pointer-events-none absolute inset-0 z-[25] bg-[#07111F]"
-          />
         )}
       </div>
     </section>

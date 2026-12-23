@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { productUpsertSchema } from "@/lib/validations/schemas";
@@ -7,6 +6,7 @@ import { slugify } from "@/lib/utils/format";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 export async function GET() {
   try {
@@ -119,8 +119,10 @@ export async function POST(request: Request) {
       request,
     });
 
-    revalidatePath("/");
-    revalidatePath("/shop");
+    revalidateStorefront([
+      `/product/${created.slug}`,
+      ...created.collectionSlugs.map((c) => `/collections/${c}`),
+    ]);
     return NextResponse.json({ ok: true, product: created }, { status: 201 });
   } catch (err) {
     return handleAdminError(err);

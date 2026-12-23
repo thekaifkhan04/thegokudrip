@@ -4,6 +4,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const policyUpdateSchema = z.object({
   slug: z.string().min(2),
@@ -69,6 +70,7 @@ export async function PATCH(request: Request) {
       request,
     });
 
+    revalidateStorefront([`/${policy.slug}`]);
     return NextResponse.json({ ok: true, policy });
   } catch (err) {
     return handleAdminError(err);

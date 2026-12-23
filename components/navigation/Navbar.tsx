@@ -10,8 +10,6 @@ import {
   ChevronDown,
   Menu,
   Search,
-  ShoppingBag,
-  User,
   X,
 } from "lucide-react";
 import { useStore } from "@/store/store-context";
@@ -158,7 +156,8 @@ export function Navbar({ settings, categories, collections }: NavProps) {
   return (
     <>
       <header
-        className={`sticky top-0 z-40 w-full bg-white/95 text-[#07111F] backdrop-blur-md transition-shadow duration-200 ${
+        style={{ backgroundColor: "var(--theme-header-bg)" }}
+        className={`sticky top-0 z-40 w-full text-[var(--theme-text)] backdrop-blur-md transition-shadow duration-200 ${
           scrolled ? "shadow-[0_4px_20px_-10px_rgba(7,17,31,0.1)]" : ""
         }`}
       >

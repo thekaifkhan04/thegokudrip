@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const reorderSchema = z.object({
   items: z
@@ -52,7 +52,7 @@ export async function PATCH(request: Request) {
       request,
     });
 
-    revalidatePath("/");
+    revalidateStorefront();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleAdminError(err);

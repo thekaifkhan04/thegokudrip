@@ -1,17 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import {
-  motion,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-  type MotionValue,
-} from "motion/react";
-import { ArrowUpRight, Mail, MapPin, Phone } from "lucide-react";
+import { Mail, Phone } from "lucide-react";
 import { SpinText } from "@/components/navigation/SpinText";
 import type { PublicSiteSettings } from "@/lib/services/storefront";
 
@@ -70,51 +63,6 @@ function YouTubeIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-function FooterScatterItem({
-  progress,
-  from,
-  endAt = 0.85,
-  className = "",
-  children,
-}: {
-  progress: MotionValue<number>;
-  from: { x: number; y: number; scale: number; rotate: number };
-  endAt?: number;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  const prefersReducedMotion = useReducedMotion();
-  const x = useTransform(progress, [0, endAt], [from.x, 0]);
-  const y = useTransform(progress, [0, endAt], [from.y, 0]);
-  const scale = useTransform(progress, [0, endAt], [from.scale, 1]);
-  const rotate = useTransform(progress, [0, endAt], [from.rotate, 0]);
-  const opacity = useTransform(progress, [0, endAt * 0.75], [0.15, 1]);
-
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
-  return (
-    <motion.div
-      style={{ x, y, scale, rotate, opacity }}
-      className={`will-change-transform origin-center ${className}`}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-const ITEM_SCATTER_OFFSETS = [
-  { x: -36, y: 24, scale: 1.22, rotate: -4 },
-  { x: 28, y: -22, scale: 1.18, rotate: 3.5 },
-  { x: -22, y: -30, scale: 1.26, rotate: -2.5 },
-  { x: 40, y: 28, scale: 1.2, rotate: 4 },
-  { x: -42, y: 14, scale: 1.24, rotate: 2.5 },
-  { x: 20, y: 34, scale: 1.16, rotate: -3.5 },
-  { x: 34, y: -18, scale: 1.28, rotate: 3 },
-  { x: -16, y: 38, scale: 1.19, rotate: -2 },
-];
-
 export function Footer({
   settings,
   categories,
@@ -126,53 +74,19 @@ export function Footer({
   if (pathname?.startsWith("/admin")) {
     return null;
   }
-  return <FooterContent settings={settings} categories={categories} pathname={pathname} />;
+  return <FooterContent settings={settings} categories={categories} />;
 }
 
 function FooterContent({
   settings,
   categories,
-  pathname,
 }: {
   settings: PublicSiteSettings;
   categories: { name: string; slug: string }[];
-  pathname: string | null;
 }) {
-  const prefersReducedMotion = useReducedMotion();
-  const footerRef = useRef<HTMLElement>(null);
-  const wordmarkRef = useRef<HTMLDivElement>(null);
-  const [spotlight, setSpotlight] = useState<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
-
-  const { scrollYProgress } = useScroll({
-    target: footerRef,
-    offset: ["start end", "end end"],
-  });
-  const [navbarHiddenAtCta, setNavbarHiddenAtCta] = useState(false);
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
-
-  useEffect(() => {
-    if (pathname !== "/") {
-      setNavbarHiddenAtCta(false);
-      return;
-    }
-    const check = () => {
-      const campaign = document.getElementById("tgd-campaign-cta");
-      setNavbarHiddenAtCta(campaign ? campaign.getBoundingClientRect().top <= 64 : false);
-    };
-    check();
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", check);
-      window.removeEventListener("resize", check);
-    };
-  }, [pathname]);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,172 +196,118 @@ function FooterContent({
     "text-[10px] font-semibold uppercase tracking-[0.2em] text-white/40 mb-4";
   const navLinkClass =
     "group inline-block text-[13px] text-white/75 hover:text-white transition-colors";
-  const connectIconClass =
-    "text-white/45 hover:text-white transition-colors";
+  const connectIconClass = "text-white/45 hover:text-white transition-colors";
 
   return (
-    <footer ref={footerRef} className="relative z-30 bg-black text-white">
+    <footer className="relative z-30 bg-black text-white overflow-hidden">
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 pt-8 pb-6 sm:pt-12 sm:pb-8">
-        {/* Borderless Minimal Dark Bento Layout */}
         <div className="bg-black">
-          {/* Top Bar: Logo Left + Newsletter Right (each scattered individually) */}
+          {/* Top Bar: Logo Left + Static Boundary-Safe Newsletter Right */}
           <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <FooterScatterItem
-              progress={scrollYProgress}
-              from={{ x: -48, y: -26, scale: 1.35, rotate: -6 }}
-              endAt={0.78}
+            <Link
+              href="/"
+              aria-label={settings.brandName}
+              className="inline-flex items-center gap-3 group"
             >
-              <Link href="/" aria-label={settings.brandName} className="inline-flex items-center gap-3 group">
-                <div className="relative w-7 h-7 flex-shrink-0 overflow-hidden">
-                  <Image
-                    src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
-                    alt={settings.brandName}
-                    fill
-                    sizes="28px"
-                    className="object-contain brightness-0 invert transition-transform duration-300 group-hover:scale-105"
-                  />
-                </div>
-                <span className="font-display font-bold text-xs uppercase tracking-[0.14em] text-white">
-                  {settings.brandName}
-                </span>
-              </Link>
-            </FooterScatterItem>
-
-            <FooterScatterItem
-              progress={scrollYProgress}
-              from={{ x: 52, y: -20, scale: 1.18, rotate: 3 }}
-              endAt={0.8}
-              className="w-full sm:w-auto"
-            >
-              <div id="newsletter" className="w-full sm:w-auto">
-                <form
-                  onSubmit={handleSubscribe}
-                  className="flex items-stretch gap-2"
-                >
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email for drop alerts"
-                    aria-label="Email address for newsletter"
-                    className="w-full sm:w-60 bg-white/[0.06] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:bg-white/[0.1] rounded-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={status === "loading"}
-                    className="rounded-none bg-white text-black hover:bg-white/85 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-60 whitespace-nowrap"
-                  >
-                    {status === "loading" ? "..." : "Subscribe"}
-                  </button>
-                </form>
-                {feedback && (
-                  <p
-                    className={`text-[11px] mt-1.5 ${
-                      status === "error" ? "text-red-400" : "text-white/70"
-                    }`}
-                  >
-                    {feedback}
-                  </p>
-                )}
+              <div className="relative w-7 h-7 flex-shrink-0 overflow-hidden">
+                <Image
+                  src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
+                  alt={settings.brandName}
+                  fill
+                  sizes="28px"
+                  className="object-contain brightness-0 invert transition-transform duration-300 group-hover:scale-105"
+                />
               </div>
-            </FooterScatterItem>
+              <span className="font-display font-bold text-xs uppercase tracking-[0.14em] text-white">
+                {settings.brandName}
+              </span>
+            </Link>
+
+            <div id="newsletter" className="w-full sm:w-auto max-w-full">
+              <form
+                onSubmit={handleSubscribe}
+                className="flex w-full sm:w-auto items-stretch gap-2"
+              >
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email for drop alerts"
+                  aria-label="Email address for newsletter"
+                  className="min-w-0 flex-1 sm:flex-none sm:w-60 bg-white/[0.06] px-3.5 py-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:bg-white/[0.1] rounded-none"
+                />
+                <button
+                  type="submit"
+                  disabled={status === "loading"}
+                  className="rounded-none bg-white text-black hover:bg-white/85 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  {status === "loading" ? "..." : settings.newsletterCtaText || "Subscribe"}
+                </button>
+              </form>
+              {feedback && (
+                <p
+                  className={`text-[11px] mt-1.5 ${
+                    status === "error" ? "text-red-400" : "text-white/70"
+                  }`}
+                >
+                  {feedback}
+                </p>
+              )}
+            </div>
           </div>
 
-          {/* Middle Row: 4 Menu Columns Left + Brand Crest Right (individual item scatter) */}
+          {/* Middle Row: 4 Menu Columns Left + Brand Crest Right */}
           <div className="grid grid-cols-1 lg:grid-cols-12">
             <div className="lg:col-span-9 py-8 lg:py-10 pr-0 lg:pr-10 grid grid-cols-2 sm:grid-cols-4 gap-8">
-              {navColumns.map((col, colIdx) => (
+              {navColumns.map((col) => (
                 <div key={col.heading}>
-                  <FooterScatterItem
-                    progress={scrollYProgress}
-                    from={ITEM_SCATTER_OFFSETS[colIdx % ITEM_SCATTER_OFFSETS.length]}
-                    endAt={0.82}
-                  >
-                    <h3 className={navHeadingClass}>{col.heading}</h3>
-                  </FooterScatterItem>
+                  <h3 className={navHeadingClass}>{col.heading}</h3>
                   <ul className="space-y-2.5">
-                    {col.links.map((item, linkIdx) => {
-                      const scatter =
-                        ITEM_SCATTER_OFFSETS[
-                          (colIdx * 3 + linkIdx + 1) % ITEM_SCATTER_OFFSETS.length
-                        ];
-                      return (
-                        <li key={`${col.heading}-${item.href}`}>
-                          <FooterScatterItem
-                            progress={scrollYProgress}
-                            from={scatter}
-                            endAt={0.88}
-                          >
-                            <Link href={item.href} className={navLinkClass}>
-                              <SpinText text={item.label} />
-                            </Link>
-                          </FooterScatterItem>
-                        </li>
-                      );
-                    })}
+                    {col.links.map((item) => (
+                      <li key={`${col.heading}-${item.href}`}>
+                        <Link href={item.href} className={navLinkClass}>
+                          <SpinText text={item.label} />
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               ))}
             </div>
 
             <div className="hidden lg:flex lg:col-span-3 items-center justify-center p-8">
-              <FooterScatterItem
-                progress={scrollYProgress}
-                from={{ x: 64, y: 36, scale: 1.45, rotate: 10 }}
-                endAt={0.88}
-              >
-                <motion.div
-                  layoutId={
-                    !prefersReducedMotion && navbarHiddenAtCta
-                      ? "tgd-brand-mark"
-                      : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 190, damping: 22, mass: 0.95 }}
-                  className="relative w-44 h-44 xl:w-52 xl:h-52 opacity-90"
-                >
-                  <Image
-                    src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
-                    alt={settings.brandName}
-                    fill
-                    sizes="208px"
-                    className="object-contain brightness-0 invert"
-                  />
-                </motion.div>
-              </FooterScatterItem>
+              <div className="relative w-44 h-44 xl:w-52 xl:h-52 opacity-90">
+                <Image
+                  src={settings.logoUrl || "/brand/tgd-hair-logo-white.png"}
+                  alt={settings.brandName}
+                  fill
+                  sizes="208px"
+                  className="object-contain brightness-0 invert"
+                />
+              </div>
             </div>
           </div>
 
           {/* Bottom Bar: Copyright & Legal Left + Socials Right */}
           <div className="py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <FooterScatterItem
-              progress={scrollYProgress}
-              from={{ x: -32, y: 24, scale: 1.14, rotate: -2 }}
-              endAt={0.92}
-            >
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em] text-white/45">
-                <span>
-                  © {new Date().getFullYear()} {settings.brandName}
-                </span>
-                {legalLinks.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className="group inline-block hover:text-white transition-colors"
-                  >
-                    <SpinText text={item.label} />
-                  </Link>
-                ))}
-              </div>
-            </FooterScatterItem>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em] text-white/45">
+              <span>
+                © {new Date().getFullYear()} {settings.brandName}
+              </span>
+              {legalLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="group inline-block hover:text-white transition-colors"
+                >
+                  <SpinText text={item.label} />
+                </Link>
+              ))}
+            </div>
 
             {(hasContactInfo || socialLinks.length > 0) && (
-              <FooterScatterItem
-                progress={scrollYProgress}
-                from={{ x: 38, y: 22, scale: 1.24, rotate: 4 }}
-                endAt={0.92}
-              >
-                <div className="flex items-center gap-4">
+              <div className="flex items-center gap-4">
                 {settings.officialEmail && (
                   <a
                     href={`mailto:${settings.officialEmail}`}
@@ -479,94 +339,25 @@ function FooterContent({
                   </a>
                 ))}
               </div>
-              </FooterScatterItem>
             )}
           </div>
         </div>
-
       </div>
 
-      {/* Full-Width 100vw Outlined Wordmark with Bottom 1/4 Clipped + Cursor Spotlight & Scroll Rise */}
+      {/* Full-Width Outlined Wordmark with Bottom 1/4 Clipped */}
       <div
-        ref={wordmarkRef}
         aria-hidden="true"
-        onMouseMove={(e) => {
-          if (prefersReducedMotion || !wordmarkRef.current) return;
-          const rect = wordmarkRef.current.getBoundingClientRect();
-          setSpotlight({
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-            active: true,
-          });
-        }}
-        onMouseLeave={() => setSpotlight((s) => ({ ...s, active: false }))}
         className="relative w-full select-none overflow-hidden text-center"
       >
-        <motion.p
-          initial={prefersReducedMotion ? false : { y: "48%", opacity: 0.35 }}
-          whileInView={{ y: "25%", opacity: 1 }}
-          viewport={{ once: false, amount: 0.2 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap will-change-transform"
+        <p
+          className="font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap translate-y-1/4"
           style={{
             color: "rgba(255, 255, 255, 0.02)",
-            WebkitTextStroke: "1px rgba(255, 255, 255, 0.14)",
+            WebkitTextStroke: "1px rgba(255, 255, 255, 0.16)",
           }}
         >
           {settings.brandName}
-        </motion.p>
-
-        {/* Ambient Diagonal Highlight Sweep */}
-        {!prefersReducedMotion && (
-          <motion.p
-            initial={{ y: "48%" }}
-            whileInView={{ y: "25%" }}
-            viewport={{ once: false, amount: 0.2 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap"
-          >
-            <motion.span
-              animate={{
-                backgroundPosition: ["200% 0%", "-200% 0%"],
-              }}
-              transition={{
-                duration: 3.4,
-                repeat: Infinity,
-                repeatDelay: 2.8,
-                ease: "easeInOut",
-              }}
-              className="inline-block w-full bg-clip-text text-transparent"
-              style={{
-                backgroundImage:
-                  "linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.42) 50%, transparent 65%)",
-                backgroundSize: "200% 100%",
-              }}
-            >
-              {settings.brandName}
-            </motion.span>
-          </motion.p>
-        )}
-
-        {/* Cursor-Following Illuminated Layer */}
-        {!prefersReducedMotion && (
-          <motion.p
-            initial={{ y: "48%" }}
-            whileInView={{ y: "25%" }}
-            viewport={{ once: false, amount: 0.2 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute inset-0 font-display font-bold uppercase tracking-[0.02em] leading-[0.82] text-[8.8vw] whitespace-nowrap transition-opacity duration-300"
-            style={{
-              color: "rgba(255, 255, 255, 0.16)",
-              WebkitTextStroke: "1px rgba(255, 255, 255, 0.78)",
-              filter: "drop-shadow(0 0 18px rgba(255, 255, 255, 0.22))",
-              opacity: spotlight.active ? 1 : 0,
-              maskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
-              WebkitMaskImage: `radial-gradient(300px circle at ${spotlight.x}px ${spotlight.y}px, black 0%, transparent 72%)`,
-            }}
-          >
-            {settings.brandName}
-          </motion.p>
-        )}
+        </p>
       </div>
     </footer>
   );
