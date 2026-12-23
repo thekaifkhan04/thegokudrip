@@ -10,6 +10,7 @@ import {
 import { checkRateLimit } from "../lib/utils/rate-limit";
 import { proxy } from "../proxy";
 import { GET as healthGet } from "../app/api/health/route";
+import { POST as adminLoginPost } from "../app/api/admin/auth/login/route";
 import { POST as reconcilePost } from "../app/api/cart/reconcile/route";
 import { GET as cronExpireGet } from "../app/api/cron/expire-orders/route";
 
@@ -64,6 +65,22 @@ test("proxy.ts blocks unauthenticated /api/admin mutations and sets security hea
   const meReq = new NextRequest("http://localhost:3000/api/admin/auth/me");
   const meRes = await proxy(meReq);
   assert.equal(meRes.status, 200);
+
+  const loginReq = new NextRequest("http://localhost:3000/api/admin/auth/login", {
+    method: "POST",
+  });
+  const loginRes = await proxy(loginReq);
+  assert.equal(loginRes.status, 200);
+});
+
+test("POST /api/admin/auth/login validates email and password payload", async () => {
+  const badReq = new Request("http://localhost:3000/api/admin/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "not-an-email", password: "short" }),
+  });
+  const badRes = await adminLoginPost(badReq);
+  assert.ok([400, 503].includes(badRes.status));
 });
 
 test("cart reconcile validates input and returns clean response", async () => {

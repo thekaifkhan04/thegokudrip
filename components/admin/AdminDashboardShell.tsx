@@ -98,6 +98,7 @@ export function AdminDashboardShell() {
   const [auditLogs, setAuditLogs] = useState<{ id: string; adminEmail: string; action: string; entityType: string; summary: string; createdAt: string }[]>([]);
   const [newAdminName, setNewAdminName] = useState("");
   const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [newAdminPassword, setNewAdminPassword] = useState("");
   const [newAdminRole, setNewAdminRole] = useState<"ADMIN" | "CUSTOMER_SUPPORT" | "SUPER_ADMIN">("ADMIN");
 
   // Inline creation state for Coupons
@@ -751,9 +752,9 @@ export function AdminDashboardShell() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5">
               <div>
-                <h2 className="font-bold text-lg">OAuth Admin Allowlist</h2>
+                <h2 className="font-bold text-lg">Admin Team &amp; Allowlist</h2>
                 <p className="text-xs text-[#7D8795]">
-                  Authorize Google/GitHub emails for Admin Control Center access.
+                  Authorize admins with a password or Google/GitHub OAuth email for Control Center access.
                 </p>
               </div>
               <form
@@ -765,11 +766,13 @@ export function AdminDashboardShell() {
                     body: JSON.stringify({
                       name: newAdminName,
                       email: newAdminEmail,
+                      password: newAdminPassword,
                       role: newAdminRole,
                     }),
                   });
                   setNewAdminName("");
                   setNewAdminEmail("");
+                  setNewAdminPassword("");
                   await loadAll();
                 }}
                 className="space-y-3 text-xs"
@@ -786,7 +789,15 @@ export function AdminDashboardShell() {
                   required
                   value={newAdminEmail}
                   onChange={(e) => setNewAdminEmail(e.target.value)}
-                  placeholder="OAuth Email Address"
+                  placeholder="Admin Email Address"
+                  className="tgd-input w-full px-3 py-2"
+                />
+                <input
+                  type="password"
+                  minLength={8}
+                  value={newAdminPassword}
+                  onChange={(e) => setNewAdminPassword(e.target.value)}
+                  placeholder="Password (min 8 chars, optional for OAuth-only)"
                   className="tgd-input w-full px-3 py-2"
                 />
                 <select
@@ -802,7 +813,7 @@ export function AdminDashboardShell() {
                   type="submit"
                   className="w-full rounded-none bg-[#1677FF] text-white py-2.5 font-semibold"
                 >
-                  Authorize OAuth Admin
+                  Save Admin Access
                 </button>
               </form>
 

@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { PrismaClient, AdminRole } from "@prisma/client";
 import {
   DEFAULT_POLICIES,
@@ -207,22 +208,31 @@ async function main() {
     });
   }
 
-  // 6. Optional Admin Allowlist Bootstrap via ENV (OAuth login)
+  // 6. Optional Admin Allowlist Bootstrap via ENV (OAuth + optional password)
   const adminEmail = process.env.ADMIN_SEED_EMAIL?.trim().toLowerCase();
   const adminName = process.env.ADMIN_SEED_NAME?.trim() || "TGD Super Admin";
+  const adminPassword = process.env.ADMIN_SEED_PASSWORD?.trim();
+  const adminPasswordHash =
+    adminPassword && adminPassword.length >= 8 ? await bcrypt.hash(adminPassword, 12) : undefined;
 
   if (adminEmail) {
     await prisma.adminUser.upsert({
       where: { email: adminEmail },
-      update: { name: adminName, role: AdminRole.SUPER_ADMIN, isActive: true },
+      update: {
+        name: adminName,
+        role: AdminRole.SUPER_ADMIN,
+        isActive: true,
+        ...(adminPasswordHash ? { passwordHash: adminPasswordHash } : {}),
+      },
       create: {
         name: adminName,
         email: adminEmail,
         role: AdminRole.SUPER_ADMIN,
         isActive: true,
+        ...(adminPasswordHash ? { passwordHash: adminPasswordHash } : {}),
       },
     });
-    console.log(`Bootstrapped OAuth Super Admin allowlist account: ${adminEmail}`);
+    console.log(`Bootstrapped Super Admin account: ${adminEmail}`);
   } else {
     console.log("No ADMIN_SEED_EMAIL provided in env; skipped admin bootstrap.");
   }

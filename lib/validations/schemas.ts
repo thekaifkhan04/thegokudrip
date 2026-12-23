@@ -34,10 +34,21 @@ export const addressUpdateSchema = z.object({
   isDefault: z.boolean().optional(),
 });
 
+export const adminLoginSchema = z.object({
+  email: z.string().trim().email("Valid admin email is required").toLowerCase(),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+});
+
 export const adminInviteSchema = z.object({
   name: z.string().trim().min(2, "Admin name is required").max(80),
   email: z.string().trim().email("Valid admin email is required").toLowerCase(),
   role: z.enum(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]).default("ADMIN"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128)
+    .optional()
+    .or(z.literal("")),
 });
 
 export const shipOrderSchema = z.object({

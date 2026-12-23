@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
@@ -12,6 +13,7 @@ const adminPatchSchema = z.object({
   role: z.enum(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]).optional(),
   isActive: z.boolean().optional(),
   name: z.string().trim().min(2).max(80).optional(),
+  password: z.string().min(8).max(128).optional().or(z.literal("")),
 });
 
 export async function GET() {
@@ -50,18 +52,24 @@ export async function POST(request: Request) {
       return apiError(parsed.error.issues[0]?.message || "Invalid admin details", 400);
     }
 
+    const passwordHash = parsed.data.password
+      ? await bcrypt.hash(parsed.data.password, 12)
+      : undefined;
+
     const admin = await prisma.adminUser.upsert({
       where: { email: parsed.data.email },
       update: {
         name: parsed.data.name,
         role: parsed.data.role,
         isActive: true,
+        ...(passwordHash ? { passwordHash } : {}),
       },
       create: {
         name: parsed.data.name,
         email: parsed.data.email,
         role: parsed.data.role,
         isActive: true,
+        ...(passwordHash ? { passwordHash } : {}),
       },
       select: {
         id: true,
@@ -105,12 +113,17 @@ export async function PATCH(request: Request) {
       return apiError("You cannot deactivate or demote your own Super Admin session.", 400);
     }
 
+    const passwordHash = parsed.data.password
+      ? await bcrypt.hash(parsed.data.password, 12)
+      : undefined;
+
     const updated = await prisma.adminUser.update({
       where: { id: parsed.data.id },
       data: {
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.role !== undefined ? { role: parsed.data.role } : {}),
         ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
       },
       select: {
         id: true,
