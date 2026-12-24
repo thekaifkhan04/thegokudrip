@@ -27,7 +27,7 @@ export const addressUpdateSchema = z.object({
     .optional(),
   houseNumber: z.string().trim().min(1).max(80).optional(),
   street: z.string().trim().min(3).max(160).optional(),
-  landmark: z.string().trim().max(120).optional().or(z.literal("")),
+  landmark: z.string().trim().max(120).nullable().optional().or(z.literal("")),
   city: z.string().trim().min(2).max(80).optional(),
   state: z.string().trim().min(2).max(80).optional(),
   pinCode: z.string().trim().regex(indianPinRegex, "Enter a valid 6-digit Indian PIN code").optional(),
@@ -69,7 +69,7 @@ export const checkoutAddressSchema = z.object({
     .regex(indianPhoneRegex, "Enter a valid 10-digit Indian mobile number"),
   houseNumber: z.string().trim().min(1, "House / Flat number is required").max(80),
   street: z.string().trim().min(3, "Street / Area is required").max(160),
-  landmark: z.string().trim().max(120).optional().or(z.literal("")),
+  landmark: z.string().trim().max(120).nullable().optional().or(z.literal("")),
   city: z.string().trim().min(2, "City is required").max(80),
   state: z.string().trim().min(2, "State is required").max(80),
   pinCode: z.string().trim().regex(indianPinRegex, "Enter a valid 6-digit Indian PIN code"),
@@ -78,8 +78,8 @@ export const checkoutAddressSchema = z.object({
 export const checkoutOrderSchema = z.object({
   address: checkoutAddressSchema,
   paymentMethod: z.enum(["RAZORPAY", "COD"]),
-  couponCode: z.string().trim().max(40).optional().or(z.literal("")),
-  notes: z.string().trim().max(500).optional().or(z.literal("")),
+  couponCode: z.string().trim().max(40).nullable().optional().or(z.literal("")),
+  notes: z.string().trim().max(500).nullable().optional().or(z.literal("")),
   items: z
     .array(
       z.object({

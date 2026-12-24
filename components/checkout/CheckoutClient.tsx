@@ -201,7 +201,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         body: JSON.stringify({
           address,
           paymentMethod,
-          couponCode: couponCode || null,
+          couponCode: couponCode || undefined,
           notes,
           items: cart.map((i) => ({
             productId: i.productId,

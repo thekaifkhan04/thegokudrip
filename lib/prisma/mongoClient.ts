@@ -13,7 +13,10 @@ export async function getMongoClient(): Promise<MongoClient | null> {
   const uri = process.env.DATABASE_URL!;
   if (!globalForMongo.mongoClientPromise) {
     const client = new MongoClient(uri);
-    globalForMongo.mongoClientPromise = client.connect();
+    globalForMongo.mongoClientPromise = client.connect().catch((err) => {
+      globalForMongo.mongoClientPromise = undefined;
+      throw err;
+    });
   }
 
   return globalForMongo.mongoClientPromise;

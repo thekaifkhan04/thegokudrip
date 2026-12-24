@@ -13,7 +13,7 @@ export function isDatabaseConnectionError(error: unknown): boolean {
   const message = "message" in error && typeof error.message === "string" ? error.message : "";
   return (
     name === "PrismaClientInitializationError" ||
-    /Server selection timeout|No available servers|ECONNREFUSED|os error 10061|Topology/i.test(
+    /Server selection timeout|No available servers|ECONNREFUSED|os error 10061|Topology|querySrv|EBADRESP|ENOTFOUND|ETIMEDOUT/i.test(
       message,
     )
   );

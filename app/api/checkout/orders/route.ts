@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
-import { withMongoTransaction } from "@/lib/prisma/mongoClient";
 import { getCustomerSession } from "@/lib/auth/session";
 import { calculateOrderQuote } from "@/lib/services/pricing";
 import { restoreOrderInventory } from "@/lib/services/inventory";
@@ -64,57 +62,57 @@ export async function POST(request: Request) {
     const reservedUntil =
       paymentMethod === "RAZORPAY" ? new Date(Date.now() + 20 * 60_000) : null;
 
-    // Atomically decrement inventory and create order inside a MongoDB transaction
-    const createdOrderId = await withMongoTransaction(async (client, mongoSession) => {
-      const db = client.db();
-      const variantCol = db.collection("ProductVariant");
-      const inventoryLogCol = db.collection("InventoryLog");
-
+    // Atomically decrement inventory and create order inside a Prisma MongoDB transaction
+    const createdOrder = await prisma.$transaction(async (tx) => {
       for (const item of quote.items) {
-        const res = await variantCol.findOneAndUpdate(
-          {
-            _id: new ObjectId(item.variantId),
+        const decremented = await tx.productVariant.updateMany({
+          where: {
+            id: item.variantId,
             isActive: true,
-            stock: { $gte: item.quantity },
+            stock: { gte: item.quantity },
           },
-          { $inc: { stock: -item.quantity }, $set: { updatedAt: new Date() } },
-          { session: mongoSession, returnDocument: "before" },
-        );
+          data: {
+            stock: { decrement: item.quantity },
+          },
+        });
 
-        if (!res) {
+        if (decremented.count !== 1) {
           throw new Error(
             `Out of stock: ${item.productName} (${item.size}) does not have ${item.quantity} units available.`,
           );
         }
 
-        const prevStock = Number(res.stock ?? 0);
-        await inventoryLogCol.insertOne(
-          {
-            variantId: new ObjectId(item.variantId),
+        const updatedVariant = await tx.productVariant.findUnique({
+          where: { id: item.variantId },
+          select: { stock: true },
+        });
+        const newStock = updatedVariant?.stock ?? 0;
+        const prevStock = newStock + item.quantity;
+
+        await tx.inventoryLog.create({
+          data: {
+            variantId: item.variantId,
             delta: -item.quantity,
             previousStock: prevStock,
-            newStock: prevStock - item.quantity,
+            newStock,
             reason: "ORDER_RESERVATION",
             referenceId: orderNumber,
-            createdAt: new Date(),
           },
-          { session: mongoSession },
-        );
+        });
       }
 
       if (quote.couponCode) {
-        await db.collection("Coupon").updateOne(
-          { code: quote.couponCode },
-          { $inc: { usedCount: 1 }, $set: { updatedAt: new Date() } },
-          { session: mongoSession },
-        );
+        await tx.coupon.update({
+          where: { code: quote.couponCode },
+          data: { usedCount: { increment: 1 } },
+        });
       }
 
       const now = new Date();
-      const orderInsert = await db.collection("Order").insertOne(
-        {
+      return tx.order.create({
+        data: {
           orderNumber,
-          userId: session?.sub ? new ObjectId(session.sub) : null,
+          userId: session?.sub ?? null,
           guestEmail: address.email,
           guestName: address.fullName,
           guestPhone: normalizedPhone,
@@ -138,14 +136,6 @@ export async function POST(request: Request) {
           paymentMethod,
           paymentStatus: "PENDING",
           fulfillmentStatus: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
-          trackingNumber: null,
-          courierName: null,
-          shippingProvider: null,
-          providerOrderId: null,
-          providerShipmentId: null,
-          awbCode: null,
-          labelUrl: null,
-          pickupScheduledAt: null,
           reservedUntil,
           idempotencyKey,
           notes: notes || null,
@@ -160,61 +150,34 @@ export async function POST(request: Request) {
               createdAt: now,
             },
           ],
-          createdAt: now,
-          updatedAt: now,
+          items: {
+            create: quote.items.map((item) => ({
+              productId: item.productId,
+              variantId: item.variantId,
+              productName: item.productName,
+              productSlug: item.productSlug,
+              productImage: item.productImage,
+              sku: item.sku,
+              size: item.size,
+              color: item.color,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              totalPrice: item.totalPrice,
+            })),
+          },
+          payments: {
+            create: {
+              provider: paymentMethod === "RAZORPAY" ? "razorpay" : "cod",
+              amount: quote.totalAmount,
+              currency: "INR",
+              status: "PENDING",
+              mode: paymentMethod === "RAZORPAY" ? rzpConfig.mode : "cod",
+            },
+          },
         },
-        { session: mongoSession },
-      );
-
-      const oid = orderInsert.insertedId;
-      await db.collection("OrderItem").insertMany(
-        quote.items.map((item) => ({
-          orderId: oid,
-          productId: new ObjectId(item.productId),
-          variantId: new ObjectId(item.variantId),
-          productName: item.productName,
-          productSlug: item.productSlug,
-          productImage: item.productImage,
-          sku: item.sku,
-          size: item.size,
-          color: item.color,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          totalPrice: item.totalPrice,
-        })),
-        { session: mongoSession },
-      );
-
-      await db.collection("Payment").insertOne(
-        {
-          orderId: oid,
-          provider: paymentMethod === "RAZORPAY" ? "razorpay" : "cod",
-          providerOrderId: null,
-          providerPaymentId: null,
-          providerSignature: null,
-          amount: quote.totalAmount,
-          currency: "INR",
-          status: "PENDING",
-          mode: paymentMethod === "RAZORPAY" ? rzpConfig.mode : "cod",
-          failureReason: null,
-          rawPayload: null,
-          createdAt: now,
-          updatedAt: now,
-        },
-        { session: mongoSession },
-      );
-
-      return oid.toHexString();
+        include: { items: true, payments: true },
+      });
     });
-
-    const createdOrder = await prisma.order.findUnique({
-      where: { id: createdOrderId },
-      include: { items: true, payments: true },
-    });
-
-    if (!createdOrder) {
-      throw new Error("Order creation did not persist.");
-    }
 
     if (paymentMethod === "RAZORPAY") {
       try {
