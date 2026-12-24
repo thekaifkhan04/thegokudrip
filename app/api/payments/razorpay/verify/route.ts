@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
-import { withMongoTransaction } from "@/lib/prisma/mongoClient";
 import { razorpayProvider } from "@/lib/payments/razorpay";
 import { sendOrderConfirmationEmail } from "@/lib/services/email";
 import { apiError } from "@/lib/utils/api-response";
@@ -50,81 +48,62 @@ export async function POST(request: Request) {
     });
 
     if (!isValid) {
-      await withMongoTransaction(async (client, session) => {
-        const db = client.db();
+      await prisma.$transaction(async (tx) => {
         const now = new Date();
-        await db.collection("Payment").updateOne(
-          { _id: new ObjectId(payment.id) },
-          {
-            $set: {
-              status: "FAILED",
-              failureReason: "Signature verification failed",
-              providerPaymentId: razorpay_payment_id,
-              updatedAt: now,
-            },
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: "FAILED",
+            failureReason: "Signature verification failed",
+            providerPaymentId: razorpay_payment_id,
           },
-          { session },
-        );
-        await db.collection("Order").updateOne(
-          { _id: new ObjectId(orderId) },
-          {
-            $set: { paymentStatus: "FAILED", updatedAt: now },
-            $push: {
-              statusHistory: {
+        });
+        await tx.order.update({
+          where: { id: orderId },
+          data: {
+            paymentStatus: "FAILED",
+            statusHistory: {
+              push: {
                 status: "PAYMENT_FAILED",
                 note: "Razorpay signature verification failed.",
                 updatedBy: "system",
                 createdAt: now,
               },
-            } as never,
+            },
           },
-          { session },
-        );
+        });
       });
       return apiError("Payment signature verification failed.", 400);
     }
 
-    await withMongoTransaction(async (client, session) => {
-      const db = client.db();
+    const updatedOrder = await prisma.$transaction(async (tx) => {
       const now = new Date();
-      await db.collection("Payment").updateOne(
-        { _id: new ObjectId(payment.id) },
-        {
-          $set: {
-            status: "CAPTURED",
-            providerPaymentId: razorpay_payment_id,
-            providerSignature: razorpay_signature,
-            updatedAt: now,
-          },
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: "CAPTURED",
+          providerPaymentId: razorpay_payment_id,
+          providerSignature: razorpay_signature,
         },
-        { session },
-      );
+      });
 
-      await db.collection("Order").updateOne(
-        { _id: new ObjectId(orderId) },
-        {
-          $set: {
-            paymentStatus: "CAPTURED",
-            fulfillmentStatus: "CONFIRMED",
-            reservedUntil: null,
-            updatedAt: now,
-          },
-          $push: {
-            statusHistory: {
+      return tx.order.update({
+        where: { id: orderId },
+        data: {
+          paymentStatus: "CAPTURED",
+          fulfillmentStatus: "CONFIRMED",
+          reservedUntil: null,
+          statusHistory: {
+            push: {
               status: "CONFIRMED",
               note: `Payment verified via Razorpay (${razorpay_payment_id}).`,
               updatedBy: "razorpay-verify",
               createdAt: now,
             },
-          } as never,
+          },
         },
-        { session },
-      );
-    });
-
-    const updatedOrder = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { items: true },
+        include: { items: true },
+      });
     });
 
     if (updatedOrder) {

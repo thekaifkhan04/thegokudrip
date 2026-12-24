@@ -1,5 +1,4 @@
-import { ObjectId } from "mongodb";
-import { withMongoTransaction } from "@/lib/prisma/mongoClient";
+import { prisma } from "@/lib/prisma/client";
 
 export interface RestoreOrderInventoryParams {
   orderId: string;
@@ -17,84 +16,84 @@ export interface RestoreOrderInventoryParams {
 export async function restoreOrderInventory(
   params: RestoreOrderInventoryParams,
 ): Promise<{ restored: boolean; orderNumber?: string }> {
-  return withMongoTransaction(async (client, session) => {
-    const db = client.db();
-    const orderOid = new ObjectId(params.orderId);
+  return prisma.$transaction(async (tx) => {
     const now = new Date();
-
-    const setFields: Record<string, unknown> = {
+    const updateData: {
+      fulfillmentStatus: "CANCELLED";
+      paymentStatus?: "FAILED" | "REFUNDED" | "PENDING";
+      statusHistory: {
+        push: { status: string; note: string; updatedBy: string; createdAt: Date };
+      };
+    } = {
       fulfillmentStatus: "CANCELLED",
-      updatedAt: now,
+      statusHistory: {
+        push: {
+          status: params.statusLabel,
+          note: params.statusNote,
+          updatedBy: params.updatedBy,
+          createdAt: now,
+        },
+      },
     };
     if (params.nextPaymentStatus) {
-      setFields.paymentStatus = params.nextPaymentStatus;
+      updateData.paymentStatus = params.nextPaymentStatus;
     }
 
-    const orderDoc = await db.collection("Order").findOneAndUpdate(
-      {
-        _id: orderOid,
-        fulfillmentStatus: { $ne: "CANCELLED" },
+    const cancelled = await tx.order.updateMany({
+      where: {
+        id: params.orderId,
+        fulfillmentStatus: { not: "CANCELLED" },
       },
-      {
-        $set: setFields,
-        $push: {
-          statusHistory: {
-            status: params.statusLabel,
-            note: params.statusNote,
-            updatedBy: params.updatedBy,
-            createdAt: now,
-          },
-        } as never,
+      data: {
+        fulfillmentStatus: "CANCELLED",
+        ...(params.nextPaymentStatus ? { paymentStatus: params.nextPaymentStatus } : {}),
       },
-      { session, returnDocument: "before" },
-    );
+    });
 
-    if (!orderDoc) {
+    if (cancelled.count !== 1) {
       return { restored: false };
     }
 
-    const orderNumber = String(orderDoc.orderNumber || params.orderId);
-    const items = await db
-      .collection("OrderItem")
-      .find({ orderId: orderOid }, { session })
-      .toArray();
+    const orderDoc = await tx.order.update({
+      where: { id: params.orderId },
+      data: {
+        statusHistory: updateData.statusHistory,
+      },
+      include: { items: true },
+    });
 
-    const variantCol = db.collection("ProductVariant");
-    const inventoryLogCol = db.collection("InventoryLog");
+    const orderNumber = orderDoc.orderNumber || params.orderId;
 
-    for (const item of items) {
+    for (const item of orderDoc.items) {
       const qty = Number(item.quantity ?? 0);
       if (qty <= 0 || !item.variantId) continue;
 
-      const updatedVariant = await variantCol.findOneAndUpdate(
-        { _id: item.variantId },
-        { $inc: { stock: qty }, $set: { updatedAt: now } },
-        { session, returnDocument: "before" },
-      );
+      const updatedVariant = await tx.productVariant.update({
+        where: { id: item.variantId },
+        data: { stock: { increment: qty } },
+        select: { stock: true },
+      });
 
-      if (updatedVariant) {
-        const prevStock = Number(updatedVariant.stock ?? 0);
-        await inventoryLogCol.insertOne(
-          {
-            variantId: item.variantId,
-            delta: qty,
-            previousStock: prevStock,
-            newStock: prevStock + qty,
-            reason: params.reason,
-            referenceId: orderNumber,
-            createdAt: now,
-          },
-          { session },
-        );
-      }
+      const newStock = Number(updatedVariant.stock ?? 0);
+      const prevStock = newStock - qty;
+
+      await tx.inventoryLog.create({
+        data: {
+          variantId: item.variantId,
+          delta: qty,
+          previousStock: prevStock,
+          newStock,
+          reason: params.reason,
+          referenceId: orderNumber,
+        },
+      });
     }
 
     if (orderDoc.couponCode) {
-      await db.collection("Coupon").updateOne(
-        { code: String(orderDoc.couponCode), usedCount: { $gt: 0 } },
-        { $inc: { usedCount: -1 }, $set: { updatedAt: now } },
-        { session },
-      );
+      await tx.coupon.updateMany({
+        where: { code: orderDoc.couponCode, usedCount: { gt: 0 } },
+        data: { usedCount: { decrement: 1 } },
+      });
     }
 
     return { restored: true, orderNumber };

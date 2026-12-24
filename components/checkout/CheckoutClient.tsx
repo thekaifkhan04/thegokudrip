@@ -249,24 +249,29 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             razorpay_payment_id: string;
             razorpay_signature: string;
           }) => {
-            const verifyRes = await fetch("/api/payments/razorpay/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                orderId: data.order.id,
-                ...response,
-              }),
-            });
-            const verifyData = await verifyRes.json();
-            if (!verifyRes.ok) {
-              notify(verifyData.error || "Payment verification failed.", "error");
+            try {
+              const verifyRes = await fetch("/api/payments/razorpay/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  orderId: data.order.id,
+                  ...response,
+                }),
+              });
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok) {
+                notify(verifyData.error || "Payment verification failed.", "error");
+                setSubmitting(false);
+                return;
+              }
+              clearCart();
+              router.replace(
+                `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
+              );
+            } catch {
+              notify("Could not verify payment with the server. Please check Track Order.", "error");
               setSubmitting(false);
-              return;
             }
-            clearCart();
-            router.push(
-              `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
-            );
           },
           modal: {
             ondismiss: () => {

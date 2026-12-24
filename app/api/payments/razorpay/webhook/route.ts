@@ -1,8 +1,6 @@
 import crypto from "crypto";
-import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
-import { withMongoTransaction } from "@/lib/prisma/mongoClient";
 import { razorpayProvider } from "@/lib/payments/razorpay";
 import { restoreOrderInventory } from "@/lib/services/inventory";
 import { sendOrderConfirmationEmail } from "@/lib/services/email";
@@ -71,41 +69,32 @@ export async function POST(request: Request) {
 
         if (payment) {
           if (eventType === "payment.captured" && payment.status !== "CAPTURED") {
-            await withMongoTransaction(async (client, session) => {
-              const db = client.db();
+            await prisma.$transaction(async (tx) => {
               const now = new Date();
-              await db.collection("Payment").updateOne(
-                { _id: new ObjectId(payment.id) },
-                {
-                  $set: {
-                    status: "CAPTURED",
-                    providerPaymentId,
-                    rawPayload: payload,
-                    updatedAt: now,
-                  },
+              await tx.payment.update({
+                where: { id: payment.id },
+                data: {
+                  status: "CAPTURED",
+                  providerPaymentId,
+                  rawPayload: payload as object,
                 },
-                { session },
-              );
-              await db.collection("Order").updateOne(
-                { _id: new ObjectId(payment.orderId) },
-                {
-                  $set: {
-                    paymentStatus: "CAPTURED",
-                    fulfillmentStatus: "CONFIRMED",
-                    reservedUntil: null,
-                    updatedAt: now,
-                  },
-                  $push: {
-                    statusHistory: {
+              });
+              await tx.order.update({
+                where: { id: payment.orderId },
+                data: {
+                  paymentStatus: "CAPTURED",
+                  fulfillmentStatus: "CONFIRMED",
+                  reservedUntil: null,
+                  statusHistory: {
+                    push: {
                       status: "CONFIRMED",
                       note: `Confirmed via Razorpay webhook (${eventType}).`,
                       updatedBy: "razorpay-webhook",
                       createdAt: now,
                     },
-                  } as never,
+                  },
                 },
-                { session },
-              );
+              });
             });
 
             if (payment.order) {
