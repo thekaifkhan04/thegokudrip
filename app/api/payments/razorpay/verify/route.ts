@@ -48,63 +48,69 @@ export async function POST(request: Request) {
     });
 
     if (!isValid) {
-      await prisma.$transaction(async (tx) => {
+      await prisma.$transaction(
+        async (tx) => {
+          const now = new Date();
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: {
+              status: "FAILED",
+              failureReason: "Signature verification failed",
+              providerPaymentId: razorpay_payment_id,
+            },
+          });
+          await tx.order.update({
+            where: { id: orderId },
+            data: {
+              paymentStatus: "FAILED",
+              statusHistory: {
+                push: {
+                  status: "PAYMENT_FAILED",
+                  note: "Razorpay signature verification failed.",
+                  updatedBy: "system",
+                  createdAt: now,
+                },
+              },
+            },
+          });
+        },
+        { maxWait: 10000, timeout: 20000 },
+      );
+      return apiError("Payment signature verification failed.", 400);
+    }
+
+    const updatedOrder = await prisma.$transaction(
+      async (tx) => {
         const now = new Date();
         await tx.payment.update({
           where: { id: payment.id },
           data: {
-            status: "FAILED",
-            failureReason: "Signature verification failed",
+            status: "CAPTURED",
             providerPaymentId: razorpay_payment_id,
+            providerSignature: razorpay_signature,
           },
         });
-        await tx.order.update({
+
+        return tx.order.update({
           where: { id: orderId },
           data: {
-            paymentStatus: "FAILED",
+            paymentStatus: "CAPTURED",
+            fulfillmentStatus: "CONFIRMED",
+            reservedUntil: null,
             statusHistory: {
               push: {
-                status: "PAYMENT_FAILED",
-                note: "Razorpay signature verification failed.",
-                updatedBy: "system",
+                status: "CONFIRMED",
+                note: `Payment verified via Razorpay (${razorpay_payment_id}).`,
+                updatedBy: "razorpay-verify",
                 createdAt: now,
               },
             },
           },
+          include: { items: true },
         });
-      });
-      return apiError("Payment signature verification failed.", 400);
-    }
-
-    const updatedOrder = await prisma.$transaction(async (tx) => {
-      const now = new Date();
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: "CAPTURED",
-          providerPaymentId: razorpay_payment_id,
-          providerSignature: razorpay_signature,
-        },
-      });
-
-      return tx.order.update({
-        where: { id: orderId },
-        data: {
-          paymentStatus: "CAPTURED",
-          fulfillmentStatus: "CONFIRMED",
-          reservedUntil: null,
-          statusHistory: {
-            push: {
-              status: "CONFIRMED",
-              note: `Payment verified via Razorpay (${razorpay_payment_id}).`,
-              updatedBy: "razorpay-verify",
-              createdAt: now,
-            },
-          },
-        },
-        include: { items: true },
-      });
-    });
+      },
+      { maxWait: 10000, timeout: 20000 },
+    );
 
     if (updatedOrder) {
       await sendOrderConfirmationEmail({

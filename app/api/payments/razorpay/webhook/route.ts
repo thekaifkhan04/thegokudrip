@@ -69,33 +69,36 @@ export async function POST(request: Request) {
 
         if (payment) {
           if (eventType === "payment.captured" && payment.status !== "CAPTURED") {
-            await prisma.$transaction(async (tx) => {
-              const now = new Date();
-              await tx.payment.update({
-                where: { id: payment.id },
-                data: {
-                  status: "CAPTURED",
-                  providerPaymentId,
-                  rawPayload: payload as object,
-                },
-              });
-              await tx.order.update({
-                where: { id: payment.orderId },
-                data: {
-                  paymentStatus: "CAPTURED",
-                  fulfillmentStatus: "CONFIRMED",
-                  reservedUntil: null,
-                  statusHistory: {
-                    push: {
-                      status: "CONFIRMED",
-                      note: `Confirmed via Razorpay webhook (${eventType}).`,
-                      updatedBy: "razorpay-webhook",
-                      createdAt: now,
+            await prisma.$transaction(
+              async (tx) => {
+                const now = new Date();
+                await tx.payment.update({
+                  where: { id: payment.id },
+                  data: {
+                    status: "CAPTURED",
+                    providerPaymentId,
+                    rawPayload: payload as object,
+                  },
+                });
+                await tx.order.update({
+                  where: { id: payment.orderId },
+                  data: {
+                    paymentStatus: "CAPTURED",
+                    fulfillmentStatus: "CONFIRMED",
+                    reservedUntil: null,
+                    statusHistory: {
+                      push: {
+                        status: "CONFIRMED",
+                        note: `Confirmed via Razorpay webhook (${eventType}).`,
+                        updatedBy: "razorpay-webhook",
+                        createdAt: now,
+                      },
                     },
                   },
-                },
-              });
-            });
+                });
+              },
+              { maxWait: 10000, timeout: 20000 },
+            );
 
             if (payment.order) {
               await sendOrderConfirmationEmail({
