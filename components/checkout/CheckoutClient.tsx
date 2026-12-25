@@ -199,29 +199,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   };
 
   const onSubmit = async (address: AddressFormValues) => {
-    if (redirectingOrder) {
-    return (
-      <div className="bg-[#F5F8FC] min-h-[70vh] flex items-center justify-center px-4 py-20">
-        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-10 sm:p-14 text-center space-y-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
-            Order Confirmed
-          </p>
-          <h1 className="tgd-display-page">Preparing Confirmation</h1>
-          <p className="text-sm text-[#7D8795]">
-            Order <strong className="text-[#07111F]">{redirectingOrder}</strong> has been placed. Redirecting you now...
-          </p>
-          <Link
-            href={`/checkout/success?orderNumber=${encodeURIComponent(redirectingOrder)}`}
-            className="inline-block tgd-btn-primary px-8 py-3.5 text-xs uppercase tracking-[0.16em]"
-          >
-            View Confirmation
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (cart.length === 0) {
+    if (cart.length === 0) {
       notify("Your cart is empty.", "error");
       return;
     }
@@ -277,7 +255,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             email: address.email,
             contact: address.phone,
           },
-          theme: { color: "#1677FF" },
+          theme: { color: "#07111F" },
           handler: async (response: {
             razorpay_order_id: string;
             razorpay_payment_id: string;
@@ -300,9 +278,11 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               }
               setRedirectingOrder(data.order.orderNumber);
               clearCart();
-              router.replace(
-                `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
-              );
+              window.setTimeout(() => {
+                router.replace(
+                  `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
+                );
+              }, 80);
             } catch {
               notify("Could not verify payment with the server. Please check Track Order.", "error");
               setSubmitting(false);
@@ -315,6 +295,15 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             },
           },
         });
+        if (typeof (rzp as unknown as { on?: (e: string, cb: (r: unknown) => void) => void }).on === "function") {
+          (rzp as unknown as { on: (e: string, cb: (r: unknown) => void) => void }).on(
+            "payment.failed",
+            () => {
+              setSubmitting(false);
+              notify("Payment failed or was declined. Please try again.", "error");
+            },
+          );
+        }
         rzp.open();
       }
     } catch {
