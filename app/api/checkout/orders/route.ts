@@ -228,6 +228,7 @@ export async function POST(request: Request) {
           { status: 201 },
         );
       } catch (gatewayErr) {
+        console.error("[checkout/orders] Razorpay gateway error:", gatewayErr);
         // Compensating rollback so reserved stock and coupon count are never leaked
         const failureMessage =
           gatewayErr instanceof Error ? gatewayErr.message : "Razorpay order creation failed";

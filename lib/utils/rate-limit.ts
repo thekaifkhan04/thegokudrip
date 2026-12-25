@@ -1,5 +1,4 @@
-import { isDatabaseConfigured } from "@/lib/prisma/client";
-import { getMongoClient } from "@/lib/prisma/mongoClient";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -99,40 +98,30 @@ async function checkMongoRateLimit(
   if (!isDatabaseConfigured()) return null;
 
   try {
-    const client = await getMongoClient();
-    if (!client) return null;
-
-    const col = client.db().collection("RateLimitBucket");
     const now = new Date();
     const nextReset = new Date(now.getTime() + windowMs);
 
-    const existing = await col.findOneAndUpdate(
-      { key, resetAt: { $gt: now } },
-      { $inc: { count: 1 }, $set: { updatedAt: now } },
-      { returnDocument: "after" },
-    );
-
-    if (existing) {
-      const count = Number(existing.count ?? 1);
-      const resetAt = new Date(existing.resetAt).getTime();
+    const existing = await prisma.rateLimitBucket.findUnique({ where: { key } });
+    if (existing && existing.resetAt > now) {
+      const updated = await prisma.rateLimitBucket.update({
+        where: { key },
+        data: { count: { increment: 1 } },
+      });
       return {
-        allowed: count <= limit,
-        remaining: Math.max(0, limit - count),
-        retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now.getTime()) / 1000)),
+        allowed: updated.count <= limit,
+        remaining: Math.max(0, limit - updated.count),
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((updated.resetAt.getTime() - now.getTime()) / 1000),
+        ),
       };
     }
 
-    await col.updateOne(
-      { key },
-      {
-        $set: {
-          count: 1,
-          resetAt: nextReset,
-          updatedAt: now,
-        },
-      },
-      { upsert: true },
-    );
+    await prisma.rateLimitBucket.upsert({
+      where: { key },
+      update: { count: 1, resetAt: nextReset },
+      create: { key, count: 1, resetAt: nextReset },
+    });
 
     return {
       allowed: true,
