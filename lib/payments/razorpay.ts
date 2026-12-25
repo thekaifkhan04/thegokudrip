@@ -183,6 +183,39 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     return verifyRazorpayPaymentSignature(input, cfg.keySecret);
   }
 
+  async verifyCapturedPaymentFromApi(input: {
+    providerOrderId: string;
+    providerPaymentId: string;
+    expectedAmountInPaise: number;
+  }): Promise<boolean> {
+    const cfg = await this.getConfig();
+    if (!cfg.enabled || !cfg.keyId || !cfg.keySecret) return false;
+    try {
+      const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
+      const res = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}`,
+        { headers: { Authorization: authHeader } },
+      );
+      if (!res.ok) return false;
+      const data = (await res.json()) as {
+        id?: string;
+        order_id?: string;
+        status?: string;
+        captured?: boolean;
+        amount?: number;
+      };
+      return (
+        data.id === input.providerPaymentId &&
+        data.order_id === input.providerOrderId &&
+        data.status === "captured" &&
+        data.captured === true &&
+        Number(data.amount ?? 0) >= input.expectedAmountInPaise
+      );
+    } catch {
+      return false;
+    }
+  }
+
   verifyWebhookSignature(rawBody: string, signature: string): boolean {
     return verifyRazorpayWebhookHmac(rawBody, signature, resolveEnvConfig().webhookSecret);
   }

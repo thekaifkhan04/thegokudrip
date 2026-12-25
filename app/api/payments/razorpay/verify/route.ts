@@ -41,11 +41,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, order: payment.order, alreadyVerified: true });
     }
 
-    const isValid = await razorpayProvider.verifySignatureAsync({
+    let isValid = await razorpayProvider.verifySignatureAsync({
       providerOrderId: razorpay_order_id,
       providerPaymentId: razorpay_payment_id,
       providerSignature: razorpay_signature,
     });
+
+    if (!isValid) {
+      isValid = await razorpayProvider.verifyCapturedPaymentFromApi({
+        providerOrderId: razorpay_order_id,
+        providerPaymentId: razorpay_payment_id,
+        expectedAmountInPaise: Math.round(payment.amount * 100),
+      });
+    }
 
     if (!isValid) {
       await prisma.$transaction(
