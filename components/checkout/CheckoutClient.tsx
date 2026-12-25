@@ -71,9 +71,15 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   });
 
   useEffect(() => {
-    fetch("/api/account/profile")
+    let active = true;
+    fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (!active || !me?.user) return null;
+        return fetch("/api/account/profile").then((r) => (r.ok ? r.json() : null));
+      })
       .then((data) => {
+        if (!active || !data) return;
         if (data?.user) {
           setValue("fullName", data.user.name || "");
           setValue("email", data.user.email || "");
@@ -90,6 +96,10 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         }
       })
       .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [setValue]);
 
   const refreshQuote = async (code: string) => {
