@@ -49,6 +49,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   const [quote, setQuote] = useState<ServerQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [redirectingOrder, setRedirectingOrder] = useState<string | null>(null);
 
   const {
     register,
@@ -198,7 +199,29 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   };
 
   const onSubmit = async (address: AddressFormValues) => {
-    if (cart.length === 0) {
+    if (redirectingOrder) {
+    return (
+      <div className="bg-[#F5F8FC] min-h-[70vh] flex items-center justify-center px-4 py-20">
+        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-10 sm:p-14 text-center space-y-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
+            Order Confirmed
+          </p>
+          <h1 className="tgd-display-page">Preparing Confirmation</h1>
+          <p className="text-sm text-[#7D8795]">
+            Order <strong className="text-[#07111F]">{redirectingOrder}</strong> has been placed. Redirecting you now...
+          </p>
+          <Link
+            href={`/checkout/success?orderNumber=${encodeURIComponent(redirectingOrder)}`}
+            className="inline-block tgd-btn-primary px-8 py-3.5 text-xs uppercase tracking-[0.16em]"
+          >
+            View Confirmation
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (cart.length === 0) {
       notify("Your cart is empty.", "error");
       return;
     }
@@ -228,8 +251,9 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       }
 
       if (paymentMethod === "COD") {
+        setRedirectingOrder(data.order.orderNumber);
         clearCart();
-        router.push(`/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`);
+        router.replace(`/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`);
         return;
       }
 
@@ -274,6 +298,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 setSubmitting(false);
                 return;
               }
+              setRedirectingOrder(data.order.orderNumber);
               clearCart();
               router.replace(
                 `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
@@ -297,6 +322,28 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       setSubmitting(false);
     }
   };
+
+  if (redirectingOrder) {
+    return (
+      <div className="bg-[#F5F8FC] min-h-[70vh] flex items-center justify-center px-4 py-20">
+        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-10 sm:p-14 text-center space-y-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
+            Order Confirmed
+          </p>
+          <h1 className="tgd-display-page">Preparing Confirmation</h1>
+          <p className="text-sm text-[#7D8795]">
+            Order <strong className="text-[#07111F]">{redirectingOrder}</strong> has been placed. Redirecting you now...
+          </p>
+          <Link
+            href={`/checkout/success?orderNumber=${encodeURIComponent(redirectingOrder)}`}
+            className="inline-block tgd-btn-primary px-8 py-3.5 text-xs uppercase tracking-[0.16em]"
+          >
+            View Confirmation
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (cart.length === 0) {
     return (

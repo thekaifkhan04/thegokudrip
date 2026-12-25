@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PackageSearch } from "lucide-react";
 import { formatDateIN, formatINR } from "@/lib/utils/format";
 
@@ -19,6 +19,13 @@ interface TrackedOrder {
 
 export default function TrackOrderPage() {
   const [orderNumber, setOrderNumber] = useState("");
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("orderNumber");
+    if (param) {
+      setOrderNumber(param.trim().toUpperCase());
+    }
+  }, []);
   const [email, setEmail] = useState("");
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState("");
