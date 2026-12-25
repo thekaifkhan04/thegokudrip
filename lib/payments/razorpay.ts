@@ -178,9 +178,55 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     return verifyRazorpayPaymentSignature(input, resolveEnvConfig().keySecret);
   }
 
+  async getCandidateConfigs(): Promise<ResolvedRazorpayConfig[]> {
+    const configs: ResolvedRazorpayConfig[] = [];
+    const envCfg = resolveEnvConfig();
+    if (envCfg.enabled && envCfg.keyId && envCfg.keySecret) {
+      configs.push(envCfg);
+    }
+
+    if (isDatabaseConfigured()) {
+      try {
+        const dbSettings = await prisma.siteSettings.findUnique({
+          where: { key: "default" },
+          select: {
+            razorpayEnabled: true,
+            razorpayMode: true,
+            razorpayKeyId: true,
+            razorpayKeySecret: true,
+            razorpayWebhookSecret: true,
+          },
+        });
+        if (dbSettings) {
+          const mode: "test" | "live" =
+            cleanSecretValue(dbSettings.razorpayMode).toLowerCase() === "live" ? "live" : "test";
+          const keyId = cleanSecretValue(dbSettings.razorpayKeyId) || envCfg.keyId;
+          const keySecret = cleanSecretValue(dbSettings.razorpayKeySecret) || envCfg.keySecret;
+          const webhookSecret =
+            cleanSecretValue(dbSettings.razorpayWebhookSecret) || envCfg.webhookSecret;
+          const hasValidKeyForMode = mode === "live" ? keyId.startsWith("rzp_live_") : Boolean(keyId);
+          const enabled =
+            Boolean(dbSettings.razorpayEnabled) && hasValidKeyForMode && Boolean(keySecret);
+          if (
+            enabled &&
+            keyId &&
+            keySecret &&
+            !configs.some((c) => c.keyId === keyId && c.keySecret === keySecret)
+          ) {
+            configs.push({ enabled, mode, keyId, keySecret, webhookSecret });
+          }
+        }
+      } catch {
+        // Ignore DB read failures when env config is already available
+      }
+    }
+
+    return configs;
+  }
+
   async verifySignatureAsync(input: VerifyPaymentInput): Promise<boolean> {
-    const cfg = await this.getConfig();
-    return verifyRazorpayPaymentSignature(input, cfg.keySecret);
+    const configs = await this.getCandidateConfigs();
+    return configs.some((cfg) => verifyRazorpayPaymentSignature(input, cfg.keySecret));
   }
 
   async verifyCapturedPaymentFromApi(input: {
@@ -188,32 +234,36 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     providerPaymentId: string;
     expectedAmountInPaise: number;
   }): Promise<boolean> {
-    const cfg = await this.getConfig();
-    if (!cfg.enabled || !cfg.keyId || !cfg.keySecret) return false;
-    try {
-      const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
-      const res = await fetch(
-        `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}`,
-        { headers: { Authorization: authHeader } },
-      );
-      if (!res.ok) return false;
-      const data = (await res.json()) as {
-        id?: string;
-        order_id?: string;
-        status?: string;
-        captured?: boolean;
-        amount?: number;
-      };
-      return (
-        data.id === input.providerPaymentId &&
-        data.order_id === input.providerOrderId &&
-        data.status === "captured" &&
-        data.captured === true &&
-        Number(data.amount ?? 0) >= input.expectedAmountInPaise
-      );
-    } catch {
-      return false;
+    const configs = await this.getCandidateConfigs();
+    for (const cfg of configs) {
+      try {
+        const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
+        const res = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}`,
+          { headers: { Authorization: authHeader } },
+        );
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          id?: string;
+          order_id?: string;
+          status?: string;
+          captured?: boolean;
+          amount?: number;
+        };
+        if (
+          data.id === input.providerPaymentId &&
+          data.order_id === input.providerOrderId &&
+          data.status === "captured" &&
+          data.captured === true &&
+          Number(data.amount ?? 0) >= input.expectedAmountInPaise
+        ) {
+          return true;
+        }
+      } catch {
+        // Try next candidate config
+      }
     }
+    return false;
   }
 
   verifyWebhookSignature(rawBody: string, signature: string): boolean {
