@@ -63,121 +63,135 @@ export async function POST(request: Request) {
       paymentMethod === "RAZORPAY" ? new Date(Date.now() + 20 * 60_000) : null;
 
     // Atomically decrement inventory and create order inside a Prisma MongoDB transaction
-    const createdOrder = await prisma.$transaction(async (tx) => {
-      for (const item of quote.items) {
-        const decremented = await tx.productVariant.updateMany({
-          where: {
-            id: item.variantId,
-            isActive: true,
-            stock: { gte: item.quantity },
-          },
-          data: {
-            stock: { decrement: item.quantity },
-          },
-        });
+    const createdOrder = await prisma.$transaction(
+      async (tx) => {
+        const inventoryLogs: {
+          variantId: string;
+          delta: number;
+          previousStock: number;
+          newStock: number;
+          reason: string;
+          referenceId: string;
+        }[] = [];
 
-        if (decremented.count !== 1) {
-          throw new Error(
-            `Out of stock: ${item.productName} (${item.size}) does not have ${item.quantity} units available.`,
-          );
-        }
+        for (const item of quote.items) {
+          const decremented = await tx.productVariant.updateMany({
+            where: {
+              id: item.variantId,
+              isActive: true,
+              stock: { gte: item.quantity },
+            },
+            data: {
+              stock: { decrement: item.quantity },
+            },
+          });
 
-        const updatedVariant = await tx.productVariant.findUnique({
-          where: { id: item.variantId },
-          select: { stock: true },
-        });
-        const newStock = updatedVariant?.stock ?? 0;
-        const prevStock = newStock + item.quantity;
+          if (decremented.count !== 1) {
+            throw new Error(
+              `Out of stock: ${item.productName} (${item.size}) does not have ${item.quantity} units available.`,
+            );
+          }
 
-        await tx.inventoryLog.create({
-          data: {
+          const updatedVariant = await tx.productVariant.findUnique({
+            where: { id: item.variantId },
+            select: { stock: true },
+          });
+          const newStock = updatedVariant?.stock ?? 0;
+          const prevStock = newStock + item.quantity;
+
+          inventoryLogs.push({
             variantId: item.variantId,
             delta: -item.quantity,
             previousStock: prevStock,
             newStock,
             reason: "ORDER_RESERVATION",
             referenceId: orderNumber,
-          },
-        });
-      }
+          });
+        }
 
-      if (quote.couponCode) {
-        await tx.coupon.update({
-          where: { code: quote.couponCode },
-          data: { usedCount: { increment: 1 } },
-        });
-      }
+        if (inventoryLogs.length > 0) {
+          await tx.inventoryLog.createMany({ data: inventoryLogs });
+        }
 
-      const now = new Date();
-      return tx.order.create({
-        data: {
-          orderNumber,
-          userId: session?.sub ?? null,
-          guestEmail: address.email,
-          guestName: address.fullName,
-          guestPhone: normalizedPhone,
-          shippingAddress: {
-            fullName: address.fullName,
-            email: address.email,
-            phone: normalizedPhone,
-            houseNumber: address.houseNumber,
-            street: address.street,
-            landmark: address.landmark || null,
-            city: address.city,
-            state: address.state,
-            pinCode: address.pinCode,
-          },
-          subtotal: quote.subtotal,
-          shippingCharge: quote.shippingCharge,
-          discountAmount: quote.discountAmount,
-          taxAmount: quote.taxAmount,
-          totalAmount: quote.totalAmount,
-          couponCode: quote.couponCode,
-          paymentMethod,
-          paymentStatus: "PENDING",
-          fulfillmentStatus: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
-          reservedUntil,
-          idempotencyKey,
-          notes: notes || null,
-          statusHistory: [
-            {
-              status: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
-              note:
-                paymentMethod === "COD"
-                  ? "Order placed with Cash on Delivery."
-                  : "Order created; awaiting verified Razorpay payment.",
-              updatedBy: address.email,
-              createdAt: now,
+        if (quote.couponCode) {
+          await tx.coupon.update({
+            where: { code: quote.couponCode },
+            data: { usedCount: { increment: 1 } },
+          });
+        }
+
+        const now = new Date();
+        return tx.order.create({
+          data: {
+            orderNumber,
+            userId: session?.sub ?? null,
+            guestEmail: address.email,
+            guestName: address.fullName,
+            guestPhone: normalizedPhone,
+            shippingAddress: {
+              fullName: address.fullName,
+              email: address.email,
+              phone: normalizedPhone,
+              houseNumber: address.houseNumber,
+              street: address.street,
+              landmark: address.landmark || null,
+              city: address.city,
+              state: address.state,
+              pinCode: address.pinCode,
             },
-          ],
-          items: {
-            create: quote.items.map((item) => ({
-              productId: item.productId,
-              variantId: item.variantId,
-              productName: item.productName,
-              productSlug: item.productSlug,
-              productImage: item.productImage,
-              sku: item.sku,
-              size: item.size,
-              color: item.color,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              totalPrice: item.totalPrice,
-            })),
-          },
-          payments: {
-            create: {
-              provider: paymentMethod === "RAZORPAY" ? "razorpay" : "cod",
-              amount: quote.totalAmount,
-              currency: "INR",
-              status: "PENDING",
-              mode: paymentMethod === "RAZORPAY" ? rzpConfig.mode : "cod",
+            subtotal: quote.subtotal,
+            shippingCharge: quote.shippingCharge,
+            discountAmount: quote.discountAmount,
+            taxAmount: quote.taxAmount,
+            totalAmount: quote.totalAmount,
+            couponCode: quote.couponCode,
+            paymentMethod,
+            paymentStatus: "PENDING",
+            fulfillmentStatus: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
+            reservedUntil,
+            idempotencyKey,
+            notes: notes || null,
+            statusHistory: [
+              {
+                status: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
+                note:
+                  paymentMethod === "COD"
+                    ? "Order placed with Cash on Delivery."
+                    : "Order created; awaiting verified Razorpay payment.",
+                updatedBy: address.email,
+                createdAt: now,
+              },
+            ],
+            items: {
+              create: quote.items.map((item) => ({
+                productId: item.productId,
+                variantId: item.variantId,
+                productName: item.productName,
+                productSlug: item.productSlug,
+                productImage: item.productImage,
+                sku: item.sku,
+                size: item.size,
+                color: item.color,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                totalPrice: item.totalPrice,
+              })),
+            },
+            payments: {
+              create: {
+                provider: paymentMethod === "RAZORPAY" ? "razorpay" : "cod",
+                amount: quote.totalAmount,
+                currency: "INR",
+                status: "PENDING",
+                mode: paymentMethod === "RAZORPAY" ? rzpConfig.mode : "cod",
+              },
             },
           },
-        },
-        include: { items: true, payments: true },
-      });
-    });
+          include: { items: true, payments: true },
+        });
+      },
+      { maxWait: 10000, timeout: 20000 },
+    );
 
     if (paymentMethod === "RAZORPAY") {
       try {

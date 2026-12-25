@@ -99,10 +99,19 @@ export async function POST(request: Request) {
         .filter((v) => v.product.isActive)
         .map((v) => [v.id, v]),
     );
-    const validItems = candidateItems.filter((i) => {
+    const validItemsMap = new Map<string, { productId: string; variantId: string; quantity: number }>();
+    for (const i of candidateItems) {
       const variant = activeMap.get(i.variantId);
-      return Boolean(variant && variant.productId === i.productId && variant.stock > 0);
-    });
+      if (!variant || variant.productId !== i.productId || variant.stock <= 0) continue;
+      const existing = validItemsMap.get(i.variantId);
+      const nextQty = Math.min(20, variant.stock, existing ? existing.quantity + i.quantity : i.quantity);
+      validItemsMap.set(i.variantId, {
+        productId: i.productId,
+        variantId: i.variantId,
+        quantity: nextQty,
+      });
+    }
+    const validItems = Array.from(validItemsMap.values());
 
     let cart = await findCart(session?.sub ?? null, guestId);
     if (!cart) {
@@ -123,16 +132,33 @@ export async function POST(request: Request) {
       });
     }
 
-    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    const activeVariantIds = validItems.map((i) => i.variantId);
+    await prisma.cartItem.deleteMany({
+      where: {
+        cartId: cart.id,
+        ...(activeVariantIds.length > 0 ? { variantId: { notIn: activeVariantIds } } : {}),
+      },
+    });
     if (validItems.length > 0) {
-      await prisma.cartItem.createMany({
-        data: validItems.map((i) => ({
-          cartId: cart!.id,
-          productId: i.productId,
-          variantId: i.variantId,
-          quantity: i.quantity,
-        })),
-      });
+      await Promise.all(
+        validItems.map((i) =>
+          prisma.cartItem.upsert({
+            where: {
+              cartId_variantId: {
+                cartId: cart!.id,
+                variantId: i.variantId,
+              },
+            },
+            update: { quantity: i.quantity },
+            create: {
+              cartId: cart!.id,
+              productId: i.productId,
+              variantId: i.variantId,
+              quantity: i.quantity,
+            },
+          }),
+        ),
+      );
     }
 
     const updated = await prisma.cart.update({

@@ -16,7 +16,8 @@ export interface RestoreOrderInventoryParams {
 export async function restoreOrderInventory(
   params: RestoreOrderInventoryParams,
 ): Promise<{ restored: boolean; orderNumber?: string }> {
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(
+    async (tx) => {
     const now = new Date();
     const updateData: {
       fulfillmentStatus: "CANCELLED";
@@ -97,5 +98,7 @@ export async function restoreOrderInventory(
     }
 
     return { restored: true, orderNumber };
-  });
+  },
+  { maxWait: 10000, timeout: 20000 },
+  );
 }
