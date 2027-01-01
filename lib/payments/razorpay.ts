@@ -129,32 +129,48 @@ interface ValidatedEnvState {
  * Server environment variables are the single authoritative source of Razorpay
  * configuration and credentials. MongoDB settings are never consulted at runtime.
  */
+function hasKeyAssignmentPrefix(value: string, expectedVarName: string): boolean {
+  return value.toUpperCase().startsWith(`${expectedVarName.toUpperCase()}=`);
+}
+
 function resolveAuthoritativeEnvState(): ValidatedEnvState {
   const environment = getRuntimeEnvironment();
   const isVercelProd = environment === "production";
 
-  const enabledFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
-  const rawMode = cleanSecretValue(process.env.RAZORPAY_MODE).toLowerCase();
+  const rawEnabled = cleanSecretValue(process.env.RAZORPAY_ENABLED);
+  const enabledFlag = rawEnabled.toLowerCase() === "true";
+  const rawModeVal = cleanSecretValue(process.env.RAZORPAY_MODE);
+  const rawMode = rawModeVal.toLowerCase();
   const mode: "test" | "live" = rawMode === "live" ? "live" : "test";
+  const effectiveMode: "test" | "live" = isVercelProd ? "live" : mode;
   const keyId = cleanSecretValue(process.env.RAZORPAY_KEY_ID);
   const keySecret = cleanSecretValue(process.env.RAZORPAY_KEY_SECRET);
   const webhookSecret = cleanSecretValue(process.env.RAZORPAY_WEBHOOK_SECRET);
   const siteUrl = cleanSecretValue(process.env.NEXT_PUBLIC_SITE_URL).replace(/\/+$/, "");
 
   const keyType = detectKeyType(keyId);
-  const keyModeMatch = isKeyValidForMode(keyId, mode);
+  const keyModeMatch = isKeyValidForMode(keyId, effectiveMode);
   const hasSecret = Boolean(keySecret);
   const webhookConfigured = Boolean(webhookSecret);
   const siteUrlValid = !isVercelProd || siteUrl === PRODUCTION_CANONICAL_URL;
 
+  const secretHasPrefix = hasKeyAssignmentPrefix(keySecret, "RAZORPAY_KEY_SECRET");
+  const webhookHasPrefix = hasKeyAssignmentPrefix(webhookSecret, "RAZORPAY_WEBHOOK_SECRET");
+
   const issues: string[] = [];
 
   if (!enabledFlag) {
-    issues.push("RAZORPAY_ENABLED is not set to true");
+    issues.push(
+      hasKeyAssignmentPrefix(rawEnabled, "RAZORPAY_ENABLED")
+        ? "RAZORPAY_ENABLED value includes 'RAZORPAY_ENABLED=' — set the Value field to only true"
+        : `RAZORPAY_ENABLED is not set to true (current: ${rawEnabled ? "invalid value" : "unset"})`,
+    );
   }
   if (isVercelProd && rawMode !== "live") {
     issues.push(
-      `Production environment requires RAZORPAY_MODE=live (current: ${rawMode || "unset"})`,
+      hasKeyAssignmentPrefix(rawModeVal, "RAZORPAY_MODE")
+        ? "RAZORPAY_MODE value includes 'RAZORPAY_MODE=' — set the Value field to only live"
+        : `Production environment requires RAZORPAY_MODE=live (current: ${rawMode || "unset"})`,
     );
   } else if (rawMode && rawMode !== "live" && rawMode !== "test") {
     issues.push(`Invalid RAZORPAY_MODE value "${rawMode}" (expected live or test)`);
@@ -162,44 +178,61 @@ function resolveAuthoritativeEnvState(): ValidatedEnvState {
 
   if (!keyId) {
     issues.push("RAZORPAY_KEY_ID is missing");
+  } else if (hasKeyAssignmentPrefix(keyId, "RAZORPAY_KEY_ID")) {
+    issues.push(
+      `RAZORPAY_KEY_ID value includes 'RAZORPAY_KEY_ID=' — set only the ${effectiveMode === "live" ? "rzp_live_..." : "rzp_test_..."} key`,
+    );
   } else if (!keyModeMatch) {
     issues.push(
       keyType === "unknown"
-        ? `RAZORPAY_KEY_ID has unrecognized prefix for ${mode} mode (expected ${mode === "live" ? "rzp_live_" : "rzp_test_"})`
-        : `RAZORPAY_MODE=${mode} conflicts with ${keyType} RAZORPAY_KEY_ID`,
+        ? `RAZORPAY_KEY_ID has unrecognized prefix for ${effectiveMode} mode (expected ${effectiveMode === "live" ? "rzp_live_" : "rzp_test_"})`
+        : `RAZORPAY_MODE=${effectiveMode} conflicts with ${keyType} RAZORPAY_KEY_ID`,
     );
   }
 
   if (!hasSecret) {
     issues.push("RAZORPAY_KEY_SECRET is missing");
+  } else if (secretHasPrefix) {
+    issues.push(
+      "RAZORPAY_KEY_SECRET value includes 'RAZORPAY_KEY_SECRET=' — enter only the secret value",
+    );
   } else if (keyId && keySecret === keyId) {
     issues.push("RAZORPAY_KEY_SECRET must not match RAZORPAY_KEY_ID");
   }
 
   if (!webhookConfigured) {
     issues.push("RAZORPAY_WEBHOOK_SECRET is missing");
+  } else if (webhookHasPrefix) {
+    issues.push(
+      "RAZORPAY_WEBHOOK_SECRET value includes 'RAZORPAY_WEBHOOK_SECRET=' — enter only the webhook secret",
+    );
   } else if (webhookSecret === keyId || webhookSecret === keySecret) {
     issues.push("RAZORPAY_WEBHOOK_SECRET appears to reuse a Key ID or Key Secret");
   }
 
   if (isVercelProd && !siteUrlValid) {
     issues.push(
-      `Production requires NEXT_PUBLIC_SITE_URL=${PRODUCTION_CANONICAL_URL} (current: ${siteUrl || "unset"})`,
+      hasKeyAssignmentPrefix(siteUrl, "NEXT_PUBLIC_SITE_URL")
+        ? `NEXT_PUBLIC_SITE_URL value includes 'NEXT_PUBLIC_SITE_URL=' — set only ${PRODUCTION_CANONICAL_URL}`
+        : `Production requires NEXT_PUBLIC_SITE_URL=${PRODUCTION_CANONICAL_URL} (current: ${siteUrl || "unset"})`,
     );
   }
 
   // Strict runtime gating: fail closed whenever authoritative env config is inconsistent
-  const secretValid = hasSecret && (!keyId || keySecret !== keyId);
+  const secretValid = hasSecret && !secretHasPrefix && (!keyId || keySecret !== keyId);
   const webhookRequiredAndValid =
-    mode === "live" || isVercelProd
-      ? webhookConfigured && webhookSecret !== keyId && webhookSecret !== keySecret
-      : !webhookConfigured || (webhookSecret !== keyId && webhookSecret !== keySecret);
+    effectiveMode === "live" || isVercelProd
+      ? webhookConfigured &&
+        !webhookHasPrefix &&
+        webhookSecret !== keyId &&
+        webhookSecret !== keySecret
+      : !webhookConfigured ||
+        (!webhookHasPrefix && webhookSecret !== keyId && webhookSecret !== keySecret);
   const prodModeValid = !isVercelProd || (rawMode === "live" && siteUrlValid);
 
   const enabled =
     enabledFlag && keyModeMatch && secretValid && webhookRequiredAndValid && prodModeValid;
 
-  const effectiveMode: "test" | "live" = isVercelProd ? "live" : mode;
   const envIssue = issues.length > 0 ? issues[0] : null;
 
   return {
