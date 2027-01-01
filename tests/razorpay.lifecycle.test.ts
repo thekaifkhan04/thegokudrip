@@ -317,11 +317,12 @@ function installMocks(
         freeShippingThreshold: 0,
         taxPercentage: 0,
         codEnabled: false,
+        // Simulate legacy test credentials present in DB to prove runtime ignores them completely
         razorpayEnabled: true,
         razorpayMode: "test",
         razorpayKeyId: TEST_KEY_ID,
         razorpayKeySecret: TEST_KEY_SECRET,
-        razorpayWebhookSecret: TEST_WEBHOOK_SECRET,
+        razorpayWebhookSecret: "legacy_exposed_db_webhook_secret",
       }),
     },
     user: {
@@ -638,6 +639,8 @@ test("Complete Razorpay checkout lifecycle covers all 18 reliability & security 
   const prevEnv = {
     DATABASE_URL: process.env.DATABASE_URL,
     AUTH_SECRET: process.env.AUTH_SECRET,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     RAZORPAY_ENABLED: process.env.RAZORPAY_ENABLED,
     RAZORPAY_MODE: process.env.RAZORPAY_MODE,
     RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
@@ -645,6 +648,7 @@ test("Complete Razorpay checkout lifecycle covers all 18 reliability & security 
     RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
   };
 
+  delete process.env.VERCEL_ENV;
   process.env.DATABASE_URL = "mongodb://localhost:27017/tgd-test";
   process.env.AUTH_SECRET = "tgd_test_auth_secret_32_characters_minimum";
   process.env.RAZORPAY_ENABLED = "true";
@@ -1014,10 +1018,12 @@ test("Complete Razorpay checkout lifecycle covers all 18 reliability & security 
   }
 });
 
-test("Screenshot INR 1 coupon scenario, 401 auth stock release, same-mode recovery, and live guard", async () => {
+test("Screenshot INR 1 coupon scenario, production ENV isolation, live webhook check, and 401 stock release", async () => {
   const prevEnv = {
     DATABASE_URL: process.env.DATABASE_URL,
     AUTH_SECRET: process.env.AUTH_SECRET,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     RAZORPAY_ENABLED: process.env.RAZORPAY_ENABLED,
     RAZORPAY_MODE: process.env.RAZORPAY_MODE,
     RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
@@ -1025,6 +1031,7 @@ test("Screenshot INR 1 coupon scenario, 401 auth stock release, same-mode recove
     RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
   };
 
+  delete process.env.VERCEL_ENV;
   process.env.DATABASE_URL = "mongodb://localhost:27017/tgd-test";
   process.env.AUTH_SECRET = "tgd_test_auth_secret_32_characters_minimum";
   process.env.RAZORPAY_ENABLED = "true";
@@ -1215,29 +1222,19 @@ test("Screenshot INR 1 coupon scenario, 401 auth stock release, same-mode recove
     assert.equal(store.cartItems.get(CART_ID)!.length, 0);
     assert.equal(store.variants.get(mikasaVarId)!.stock, 19);
 
-    // 4. Primary ENV 401 recovered via same-mode DB fallback in test mode
+    // 4. Production environment NEVER falls back to legacy MongoDB test credentials or webhook secrets
     const baseFetch = globalThis.fetch;
-    process.env.RAZORPAY_KEY_ID = "rzp_test_BAD_ENV_KEY";
-    process.env.RAZORPAY_KEY_SECRET = "bad_env_secret";
-    const expectedDbAuth = `Basic ${Buffer.from(`${TEST_KEY_ID}:${TEST_KEY_SECRET}`).toString("base64")}`;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url === "https://api.razorpay.com/v1/orders" && init?.method === "POST") {
-        const auth = (init.headers as Record<string, string>)?.Authorization;
-        if (auth !== expectedDbAuth) {
-          return new Response(
-            JSON.stringify({ error: { code: "BAD_REQUEST_ERROR", description: "Authentication failed" } }),
-            { status: 401, headers: { "Content-Type": "application/json" } },
-          );
-        }
-      }
-      return baseFetch(input, init);
-    }) as typeof fetch;
+    process.env.VERCEL_ENV = "production";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://thegokudrip.com";
+    process.env.RAZORPAY_MODE = "test";
+    process.env.RAZORPAY_KEY_ID = TEST_KEY_ID;
+    process.env.RAZORPAY_KEY_SECRET = TEST_KEY_SECRET;
+    process.env.RAZORPAY_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
 
-    const recoveredRes = await createOrderPost(
+    const prodConflictRes = await createOrderPost(
       new Request("http://localhost:3000/api/checkout/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Checkout-Attempt-Id": "att_recover_test" },
+        headers: { "Content-Type": "application/json", "X-Checkout-Attempt-Id": "att_prod_conflict" },
         body: JSON.stringify({
           address: makeOrderAddress(),
           paymentMethod: "RAZORPAY",
@@ -1246,13 +1243,98 @@ test("Screenshot INR 1 coupon scenario, 401 auth stock release, same-mode recove
         }),
       }),
     );
-    assert.equal(recoveredRes.status, 201);
+    assert.equal(prodConflictRes.status, 503);
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 19);
+
+    // Switch to valid LIVE production configuration from ENV + reject exposed DB webhook secret
+    const LIVE_KEY_ID = "rzp_live_ProdLive12345";
+    const LIVE_KEY_SECRET = "live_secret_prod_987654321";
+    const LIVE_WEBHOOK_SECRET = "live_webhook_prod_secret_98765";
+    process.env.RAZORPAY_MODE = "live";
+    process.env.RAZORPAY_KEY_ID = LIVE_KEY_ID;
+    process.env.RAZORPAY_KEY_SECRET = LIVE_KEY_SECRET;
+    process.env.RAZORPAY_WEBHOOK_SECRET = LIVE_WEBHOOK_SECRET;
+
+    const liveOrderRes = await createOrderPost(
+      new Request("http://localhost:3000/api/checkout/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Checkout-Attempt-Id": "att_prod_live_ok",
+          Cookie: `tgd_customer_session=${customerJwt}`,
+        },
+        body: JSON.stringify({
+          address: makeOrderAddress(),
+          paymentMethod: "RAZORPAY",
+          couponCode: "FREE",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(liveOrderRes.status, 201);
+    const liveOrderJson = (await liveOrderRes.json()) as {
+      order: MockOrderRow;
+      razorpay: { providerOrderId: string; publicKeyId: string; mode: string; amountInPaise: number };
+    };
+    assert.equal(liveOrderJson.razorpay.mode, "live");
+    assert.equal(liveOrderJson.razorpay.publicKeyId, LIVE_KEY_ID);
+    assert.equal(liveOrderJson.razorpay.amountInPaise, 100);
     assert.equal(store.variants.get(mikasaVarId)!.stock, 18);
 
-    // 5. Live ENV 401 must NEVER silently downgrade to DB test config and must release stock & coupon
-    process.env.RAZORPAY_MODE = "live";
-    process.env.RAZORPAY_KEY_ID = "rzp_live_BAD_ENV_KEY";
-    process.env.RAZORPAY_KEY_SECRET = "bad_live_secret";
+    // Live webhook MUST reject signature computed using exposed DB/test webhook secret
+    const liveWebhookBody = JSON.stringify({
+      event: "order.paid",
+      payload: {
+        order: {
+          entity: {
+            id: liveOrderJson.razorpay.providerOrderId,
+            status: "paid",
+            amount_paid: 100,
+            currency: "INR",
+          },
+        },
+      },
+    });
+    const exposedSecretWebhook = await webhookPost(
+      new Request("http://localhost:3000/api/payments/razorpay/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-razorpay-signature": signRzpWebhook(liveWebhookBody, "legacy_exposed_db_webhook_secret"),
+          "x-razorpay-event-id": "evt_exposed_1",
+        },
+        body: liveWebhookBody,
+      }),
+    );
+    assert.equal(exposedSecretWebhook.status, 401);
+
+    const validLiveWebhook = await webhookPost(
+      new Request("http://localhost:3000/api/payments/razorpay/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-razorpay-signature": signRzpWebhook(liveWebhookBody, LIVE_WEBHOOK_SECRET),
+          "x-razorpay-event-id": "evt_live_ok_1",
+        },
+        body: liveWebhookBody,
+      }),
+    );
+    assert.equal(validLiveWebhook.status, 200);
+    assert.equal(store.orders.get(liveOrderJson.order.id)!.paymentStatus, "CAPTURED");
+
+    // 5. Live ENV 401 auth failure releases reserved stock & coupon usage without falling back
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://api.razorpay.com/v1/orders" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({ error: { code: "BAD_REQUEST_ERROR", description: "Authentication failed" } }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+
+    process.env.RAZORPAY_KEY_SECRET = "mismatched_live_secret_xyz";
     const freeUsedBefore = store.coupons.get("FREE")!.usedCount;
     const liveFailRes = await createOrderPost(
       new Request("http://localhost:3000/api/checkout/orders", {

@@ -5,7 +5,7 @@ import { isEmailConfigured } from "@/lib/services/email";
 import { shiprocketProvider } from "@/lib/shipping/shiprocket";
 import { getConfiguredOAuthProviders } from "@/lib/auth/oauth";
 
-export async function GET() {
+export async function GET(request?: Request) {
   let dbConnected = false;
   if (isDatabaseConfigured()) {
     try {
@@ -20,6 +20,12 @@ export async function GET() {
   }
 
   const rzpDiagnostics = await razorpayProvider.getHealthDiagnostics();
+  const runProbe = request
+    ? new URL(request.url).searchParams.get("probe") === "razorpay"
+    : false;
+  const credentialVerification = runProbe
+    ? await razorpayProvider.verifyCredentialsWithApi()
+    : undefined;
 
   return NextResponse.json(
     {
@@ -30,11 +36,15 @@ export async function GET() {
         enabled: rzpDiagnostics.enabled,
         mode: rzpDiagnostics.mode,
         source: rzpDiagnostics.source,
+        environment: rzpDiagnostics.environment,
         keyType: rzpDiagnostics.keyType,
         keyModeMatch: rzpDiagnostics.keyModeMatch,
         hasSecret: rzpDiagnostics.hasSecret,
         webhookConfigured: rzpDiagnostics.webhookConfigured,
+        siteUrlValid: rzpDiagnostics.siteUrlValid,
+        issues: rzpDiagnostics.issues,
         ...(rzpDiagnostics.envIssue ? { envIssue: rzpDiagnostics.envIssue } : {}),
+        ...(credentialVerification ? { credentialVerification } : {}),
       },
       emailConfigured: isEmailConfigured(),
       shippingProvider: shiprocketProvider.isConfigured() ? "shiprocket" : "manual",

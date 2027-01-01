@@ -84,71 +84,104 @@ test("Razorpay signature and webhook HMAC verification", () => {
   const prevEnabled = process.env.RAZORPAY_ENABLED;
   const prevKey = process.env.RAZORPAY_KEY_ID;
   const prevMode = process.env.RAZORPAY_MODE;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 
-  process.env.RAZORPAY_KEY_ID = "rzp_test_unit123";
-  process.env.RAZORPAY_KEY_SECRET = "test_secret_key_for_unit";
-  process.env.RAZORPAY_WEBHOOK_SECRET = "webhook_secret_unit";
-  process.env.RAZORPAY_ENABLED = "true";
-  process.env.RAZORPAY_MODE = "test";
+  try {
+    delete process.env.VERCEL_ENV;
+    process.env.RAZORPAY_KEY_ID = "rzp_test_unit123";
+    process.env.RAZORPAY_KEY_SECRET = "test_secret_key_for_unit";
+    process.env.RAZORPAY_WEBHOOK_SECRET = "webhook_secret_unit";
+    process.env.RAZORPAY_ENABLED = "true";
+    process.env.RAZORPAY_MODE = "test";
 
-  const provider = new RazorpayPaymentProvider();
-  assert.equal(provider.isEnabled(), true);
+    const provider = new RazorpayPaymentProvider();
+    assert.equal(provider.isEnabled(), true);
 
-  const orderId = "order_Test123";
-  const paymentId = "pay_Test456";
-  const sig = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-    .update(`${orderId}|${paymentId}`)
-    .digest("hex");
+    const orderId = "order_Test123";
+    const paymentId = "pay_Test456";
+    const sig = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`${orderId}|${paymentId}`)
+      .digest("hex");
 
-  assert.equal(
-    provider.verifySignature({
-      providerOrderId: orderId,
-      providerPaymentId: paymentId,
-      providerSignature: sig,
-    }),
-    true,
-  );
+    assert.equal(
+      provider.verifySignature({
+        providerOrderId: orderId,
+        providerPaymentId: paymentId,
+        providerSignature: sig,
+      }),
+      true,
+    );
 
-  assert.equal(
-    provider.verifySignature({
-      providerOrderId: orderId,
-      providerPaymentId: paymentId,
-      providerSignature: "0".repeat(sig.length),
-    }),
-    false,
-  );
+    assert.equal(
+      provider.verifySignature({
+        providerOrderId: orderId,
+        providerPaymentId: paymentId,
+        providerSignature: "0".repeat(sig.length),
+      }),
+      false,
+    );
 
-  const rawBody = JSON.stringify({ event: "payment.captured" });
-  const webhookSig = crypto
-    .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
-    .update(rawBody)
-    .digest("hex");
+    const rawBody = JSON.stringify({ event: "payment.captured" });
+    const webhookSig = crypto
+      .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest("hex");
 
-  assert.equal(provider.verifyWebhookSignature(rawBody, webhookSig), true);
-  assert.equal(provider.verifyWebhookSignature(rawBody + " ", webhookSig), false);
+    assert.equal(provider.verifyWebhookSignature(rawBody, webhookSig), true);
+    assert.equal(provider.verifyWebhookSignature(rawBody + " ", webhookSig), false);
 
-  // Live mode guard must reject test keys
-  process.env.RAZORPAY_MODE = "live";
-  assert.equal(provider.isEnabled(), false);
+    // Live mode guard must reject test keys
+    process.env.RAZORPAY_MODE = "live";
+    assert.equal(provider.isEnabled(), false);
 
-  // Test mode guard must reject unrecognized/placeholder or live keys
-  process.env.RAZORPAY_MODE = "test";
-  process.env.RAZORPAY_KEY_ID = "placeholder_not_a_key";
-  assert.equal(provider.isEnabled(), false);
-  process.env.RAZORPAY_KEY_ID = "rzp_live_mismatch123";
-  assert.equal(provider.isEnabled(), false);
+    // Test mode guard must reject unrecognized/placeholder or live keys
+    process.env.RAZORPAY_MODE = "test";
+    process.env.RAZORPAY_KEY_ID = "placeholder_not_a_key";
+    assert.equal(provider.isEnabled(), false);
+    process.env.RAZORPAY_KEY_ID = "rzp_live_mismatch123";
+    assert.equal(provider.isEnabled(), false);
 
-  if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
-  else process.env.RAZORPAY_KEY_SECRET = prevSecret;
-  if (prevWebhook === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
-  else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhook;
-  if (prevEnabled === undefined) delete process.env.RAZORPAY_ENABLED;
-  else process.env.RAZORPAY_ENABLED = prevEnabled;
-  if (prevKey === undefined) delete process.env.RAZORPAY_KEY_ID;
-  else process.env.RAZORPAY_KEY_ID = prevKey;
-  if (prevMode === undefined) delete process.env.RAZORPAY_MODE;
-  else process.env.RAZORPAY_MODE = prevMode;
+    // Vercel Production strict env validation: rejects test mode, missing webhook, or mismatched NEXT_PUBLIC_SITE_URL
+    process.env.VERCEL_ENV = "production";
+    process.env.RAZORPAY_MODE = "test";
+    process.env.RAZORPAY_KEY_ID = "rzp_test_unit123";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://thegokudrip.com";
+    assert.equal(provider.isEnabled(), false);
+    assert.equal(provider.getMode(), "live");
+    assert.ok(provider.getHealthDiagnosticsSync().issues.some((m) => m.includes("RAZORPAY_MODE=live")));
+
+    process.env.RAZORPAY_MODE = "live";
+    process.env.RAZORPAY_KEY_ID = "rzp_live_unit123";
+    process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+    assert.equal(provider.isEnabled(), false);
+    assert.equal(provider.getHealthDiagnosticsSync().siteUrlValid, false);
+
+    process.env.NEXT_PUBLIC_SITE_URL = "https://thegokudrip.com";
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    assert.equal(provider.isEnabled(), false);
+
+    process.env.RAZORPAY_WEBHOOK_SECRET = "live_webhook_secret_unit";
+    assert.equal(provider.isEnabled(), true);
+    assert.equal(provider.getHealthDiagnosticsSync().source, "env");
+    assert.equal(provider.getHealthDiagnosticsSync().issues.length, 0);
+  } finally {
+    if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+    if (prevWebhook === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhook;
+    if (prevEnabled === undefined) delete process.env.RAZORPAY_ENABLED;
+    else process.env.RAZORPAY_ENABLED = prevEnabled;
+    if (prevKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKey;
+    if (prevMode === undefined) delete process.env.RAZORPAY_MODE;
+    else process.env.RAZORPAY_MODE = prevMode;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+    if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
+  }
 });
 
 test("Launch readiness flags missing business fields honestly", () => {

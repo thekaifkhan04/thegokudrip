@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { evaluateLaunchReadiness } from "@/lib/services/launch-readiness";
+import { razorpayProvider } from "@/lib/payments/razorpay";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 
 export async function GET() {
@@ -69,7 +70,19 @@ export async function GET() {
       }
     }
 
-    const readiness = evaluateLaunchReadiness(settings, policies);
+    const [readiness, apiProbe] = await Promise.all([
+      Promise.resolve(evaluateLaunchReadiness(settings, policies)),
+      razorpayProvider.verifyCredentialsWithApi(),
+    ]);
+
+    if (apiProbe.checked && !apiProbe.verified) {
+      const rzpItem = readiness.items.find((i) => i.key === "razorpayCredentials");
+      if (rzpItem) {
+        rzpItem.completed = false;
+        rzpItem.currentValue = apiProbe.issue || "Credential verification failed";
+      }
+      readiness.completedCount = readiness.items.filter((i) => i.completed).length;
+    }
 
     return NextResponse.json({
       ok: true,
@@ -88,6 +101,7 @@ export async function GET() {
       recentOrders: orders.slice(0, 10),
       salesSeries: Array.from(salesByDay.values()),
       readiness,
+      runtimeRazorpay: razorpayProvider.getHealthDiagnosticsSync(),
     });
   } catch (err) {
     return handleAdminError(err);

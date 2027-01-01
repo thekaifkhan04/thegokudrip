@@ -44,8 +44,6 @@ export const DEFAULT_SITE_SETTINGS = {
   returnWindowDays: null as number | null,
   refundProcessingDays: null as string | null,
   codEnabled: false,
-  razorpayEnabled: false,
-  razorpayMode: "test",
   heroBadge: "TGD SIGNATURE DROP",
   heroTitle: "UNLEASH THE DRIP",
   heroSubtitle:

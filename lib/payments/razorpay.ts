@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import type {
   CreateGatewayOrderInput,
   CreateGatewayOrderResult,
@@ -31,6 +30,7 @@ export interface RazorpayOrderPaymentSnapshot {
 export type RazorpayDiagnosticCode =
   | "RAZORPAY_NOT_ENABLED"
   | "RAZORPAY_MISSING_KEY"
+  | "RAZORPAY_CONFIG_CONFLICT"
   | "RAZORPAY_INVALID_AMOUNT"
   | "RAZORPAY_AUTH_FAILED"
   | "RAZORPAY_UPSTREAM_ERROR"
@@ -41,7 +41,7 @@ export class RazorpayGatewayError extends Error {
   readonly code: RazorpayDiagnosticCode;
   readonly httpStatus: number;
   readonly mode: "test" | "live";
-  readonly source: "env" | "db" | "none";
+  readonly source: "env" | "none";
   readonly razorpayErrorCode: string | null;
 
   constructor(params: {
@@ -49,7 +49,7 @@ export class RazorpayGatewayError extends Error {
     code: RazorpayDiagnosticCode;
     httpStatus?: number;
     mode?: "test" | "live";
-    source?: "env" | "db" | "none";
+    source?: "env" | "none";
     razorpayErrorCode?: string | null;
   }) {
     super(params.message);
@@ -65,15 +65,34 @@ export class RazorpayGatewayError extends Error {
 export interface RazorpayHealthDiagnostics {
   enabled: boolean;
   mode: "test" | "live";
-  source: "env" | "db" | "none";
+  source: "env" | "none";
+  environment: "production" | "preview" | "development";
   keyType: "live" | "test" | "missing" | "unknown";
   keyModeMatch: boolean;
   hasSecret: boolean;
   webhookConfigured: boolean;
+  siteUrl: string;
+  siteUrlValid: boolean;
+  issues: string[];
   envIssue: string | null;
 }
 
+export interface RazorpayApiVerificationResult {
+  checked: boolean;
+  verified: boolean;
+  httpStatus: number | null;
+  issue: string | null;
+}
+
 const RAZORPAY_API_TIMEOUT_MS = 12_000;
+const PRODUCTION_CANONICAL_URL = "https://thegokudrip.com";
+const VERIFY_CACHE_TTL_MS = 60_000;
+
+let cachedCredentialProbe: {
+  fingerprint: string;
+  expiresAt: number;
+  result: RazorpayApiVerificationResult;
+} | null = null;
 
 function cleanSecretValue(value: string | null | undefined): string {
   return (value || "").trim().replace(/^["']|["']$/g, "").trim();
@@ -92,75 +111,134 @@ function isKeyValidForMode(keyId: string, mode: "test" | "live"): boolean {
   return keyId.startsWith("rzp_test_");
 }
 
-function resolveEnvConfig(): ResolvedRazorpayConfig {
+function getRuntimeEnvironment(): "production" | "preview" | "development" {
+  const vercelEnv = cleanSecretValue(process.env.VERCEL_ENV).toLowerCase();
+  if (vercelEnv === "production") return "production";
+  if (vercelEnv === "preview") return "preview";
+  return process.env.NODE_ENV === "production" && cleanSecretValue(process.env.VERCEL) === "1"
+    ? "production"
+    : "development";
+}
+
+interface ValidatedEnvState {
+  config: ResolvedRazorpayConfig;
+  diagnostics: RazorpayHealthDiagnostics;
+}
+
+/**
+ * Server environment variables are the single authoritative source of Razorpay
+ * configuration and credentials. MongoDB settings are never consulted at runtime.
+ */
+function resolveAuthoritativeEnvState(): ValidatedEnvState {
+  const environment = getRuntimeEnvironment();
+  const isVercelProd = environment === "production";
+
   const enabledFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
-  const mode: "test" | "live" =
-    cleanSecretValue(process.env.RAZORPAY_MODE).toLowerCase() === "live" ? "live" : "test";
+  const rawMode = cleanSecretValue(process.env.RAZORPAY_MODE).toLowerCase();
+  const mode: "test" | "live" = rawMode === "live" ? "live" : "test";
   const keyId = cleanSecretValue(process.env.RAZORPAY_KEY_ID);
   const keySecret = cleanSecretValue(process.env.RAZORPAY_KEY_SECRET);
   const webhookSecret = cleanSecretValue(process.env.RAZORPAY_WEBHOOK_SECRET);
+  const siteUrl = cleanSecretValue(process.env.NEXT_PUBLIC_SITE_URL).replace(/\/+$/, "");
 
-  const hasValidKeyForMode = isKeyValidForMode(keyId, mode);
-  const enabled = enabledFlag && hasValidKeyForMode && Boolean(keySecret);
+  const keyType = detectKeyType(keyId);
+  const keyModeMatch = isKeyValidForMode(keyId, mode);
+  const hasSecret = Boolean(keySecret);
+  const webhookConfigured = Boolean(webhookSecret);
+  const siteUrlValid = !isVercelProd || siteUrl === PRODUCTION_CANONICAL_URL;
 
-  return { enabled, mode, keyId, keySecret, webhookSecret };
+  const issues: string[] = [];
+
+  if (!enabledFlag) {
+    issues.push("RAZORPAY_ENABLED is not set to true");
+  }
+  if (isVercelProd && rawMode !== "live") {
+    issues.push(
+      `Production environment requires RAZORPAY_MODE=live (current: ${rawMode || "unset"})`,
+    );
+  } else if (rawMode && rawMode !== "live" && rawMode !== "test") {
+    issues.push(`Invalid RAZORPAY_MODE value "${rawMode}" (expected live or test)`);
+  }
+
+  if (!keyId) {
+    issues.push("RAZORPAY_KEY_ID is missing");
+  } else if (!keyModeMatch) {
+    issues.push(
+      keyType === "unknown"
+        ? `RAZORPAY_KEY_ID has unrecognized prefix for ${mode} mode (expected ${mode === "live" ? "rzp_live_" : "rzp_test_"})`
+        : `RAZORPAY_MODE=${mode} conflicts with ${keyType} RAZORPAY_KEY_ID`,
+    );
+  }
+
+  if (!hasSecret) {
+    issues.push("RAZORPAY_KEY_SECRET is missing");
+  } else if (keyId && keySecret === keyId) {
+    issues.push("RAZORPAY_KEY_SECRET must not match RAZORPAY_KEY_ID");
+  }
+
+  if (!webhookConfigured) {
+    issues.push("RAZORPAY_WEBHOOK_SECRET is missing");
+  } else if (webhookSecret === keyId || webhookSecret === keySecret) {
+    issues.push("RAZORPAY_WEBHOOK_SECRET appears to reuse a Key ID or Key Secret");
+  }
+
+  if (isVercelProd && !siteUrlValid) {
+    issues.push(
+      `Production requires NEXT_PUBLIC_SITE_URL=${PRODUCTION_CANONICAL_URL} (current: ${siteUrl || "unset"})`,
+    );
+  }
+
+  // Strict runtime gating: fail closed whenever authoritative env config is inconsistent
+  const secretValid = hasSecret && (!keyId || keySecret !== keyId);
+  const webhookRequiredAndValid =
+    mode === "live" || isVercelProd
+      ? webhookConfigured && webhookSecret !== keyId && webhookSecret !== keySecret
+      : !webhookConfigured || (webhookSecret !== keyId && webhookSecret !== keySecret);
+  const prodModeValid = !isVercelProd || (rawMode === "live" && siteUrlValid);
+
+  const enabled =
+    enabledFlag && keyModeMatch && secretValid && webhookRequiredAndValid && prodModeValid;
+
+  const effectiveMode: "test" | "live" = isVercelProd ? "live" : mode;
+  const envIssue = issues.length > 0 ? issues[0] : null;
+
+  return {
+    config: {
+      enabled,
+      mode: effectiveMode,
+      keyId: enabled ? keyId : "",
+      keySecret: enabled ? keySecret : "",
+      webhookSecret: webhookConfigured && (!isVercelProd || prodModeValid) ? webhookSecret : "",
+    },
+    diagnostics: {
+      enabled,
+      mode: effectiveMode,
+      source: enabled ? "env" : "none",
+      environment,
+      keyType,
+      keyModeMatch,
+      hasSecret,
+      webhookConfigured,
+      siteUrl,
+      siteUrlValid,
+      issues,
+      envIssue,
+    },
+  };
 }
 
-type DbRazorpayFields = {
-  razorpayEnabled?: boolean | null;
-  razorpayMode?: string | null;
-  razorpayKeyId?: string | null;
-  razorpayKeySecret?: string | null;
-  razorpayWebhookSecret?: string | null;
-} | null;
-
-function resolveDbConfig(
-  dbSettings: DbRazorpayFields,
-  envCfg: ResolvedRazorpayConfig,
-): ResolvedRazorpayConfig | null {
-  if (!dbSettings) return null;
-  const mode: "test" | "live" =
-    cleanSecretValue(dbSettings.razorpayMode).toLowerCase() === "live" ? "live" : "test";
-  const dbKeyId = cleanSecretValue(dbSettings.razorpayKeyId);
-  const dbKeySecret = cleanSecretValue(dbSettings.razorpayKeySecret);
-  const keyId = dbKeyId || envCfg.keyId;
-  // Never pair a DB keyId with a mismatched ENV keySecret
-  const keySecret = dbKeySecret || (!dbKeyId || dbKeyId === envCfg.keyId ? envCfg.keySecret : "");
-  const webhookSecret =
-    cleanSecretValue(dbSettings.razorpayWebhookSecret) || envCfg.webhookSecret;
-  const hasValidKeyForMode = isKeyValidForMode(keyId, mode);
-  const rawEnabled =
-    Boolean(dbSettings.razorpayEnabled) && hasValidKeyForMode && Boolean(keySecret);
-
-  // Never downgrade an explicit RAZORPAY_ENABLED=true + RAZORPAY_MODE=live ENV to DB test mode
-  const envFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
-  if (envFlag && envCfg.mode === "live" && mode !== "live") {
-    return { enabled: false, mode: "live", keyId: envCfg.keyId, keySecret: "", webhookSecret };
-  }
-
-  return { enabled: rawEnabled, mode, keyId, keySecret, webhookSecret };
-}
-
-export function resolvePublicRazorpayStatus(
-  raw?: DbRazorpayFields,
-): { enabled: boolean; mode: "test" | "live" } {
-  const envCfg = resolveEnvConfig();
-  if (envCfg.enabled) {
-    return { enabled: true, mode: envCfg.mode };
-  }
-
-  const dbCfg = resolveDbConfig(raw ?? null, envCfg);
-  if (dbCfg?.enabled) {
-    return { enabled: true, mode: dbCfg.mode };
-  }
-  return { enabled: false, mode: dbCfg?.mode ?? envCfg.mode };
+export function resolvePublicRazorpayStatus(): { enabled: boolean; mode: "test" | "live" } {
+  const { config } = resolveAuthoritativeEnvState();
+  return { enabled: config.enabled, mode: config.mode };
 }
 
 export function verifyRazorpayPaymentSignature(
   input: VerifyPaymentInput,
   secret: string,
 ): boolean {
-  if (!secret) return false;
+  if (!secret || !input.providerOrderId || !input.providerPaymentId || !input.providerSignature) {
+    return false;
+  }
   const payload = `${input.providerOrderId}|${input.providerPaymentId}`;
   const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
 
@@ -191,128 +269,130 @@ export function verifyRazorpayWebhookHmac(
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-async function readDbRazorpaySettings() {
-  if (!isDatabaseConfigured()) return null;
-  try {
-    return await prisma.siteSettings.findUnique({
-      where: { key: "default" },
-      select: {
-        razorpayEnabled: true,
-        razorpayMode: true,
-        razorpayKeyId: true,
-        razorpayKeySecret: true,
-        razorpayWebhookSecret: true,
-      },
-    });
-  } catch {
-    return null;
-  }
-}
-
 export class RazorpayPaymentProvider implements PaymentProvider {
   readonly name = "razorpay";
 
   getMode(): "test" | "live" {
-    return resolveEnvConfig().mode;
+    return resolveAuthoritativeEnvState().config.mode;
   }
 
   isEnabled(): boolean {
-    return resolveEnvConfig().enabled;
+    return resolveAuthoritativeEnvState().config.enabled;
+  }
+
+  getHealthDiagnosticsSync(): RazorpayHealthDiagnostics {
+    return resolveAuthoritativeEnvState().diagnostics;
   }
 
   async getConfig(): Promise<ResolvedRazorpayConfig> {
-    const envCfg = resolveEnvConfig();
-    const dbSettings = await readDbRazorpaySettings();
-
-    if (envCfg.enabled) {
-      return {
-        ...envCfg,
-        // Inherit DB webhook secret when ENV enables Razorpay without a separate ENV webhook secret
-        webhookSecret: envCfg.webhookSecret || cleanSecretValue(dbSettings?.razorpayWebhookSecret),
-      };
-    }
-
-    const dbCfg = resolveDbConfig(dbSettings, envCfg);
-    return dbCfg ?? envCfg;
+    return resolveAuthoritativeEnvState().config;
   }
 
   async getHealthDiagnostics(): Promise<RazorpayHealthDiagnostics> {
-    const envCfg = resolveEnvConfig();
-    const dbSettings = await readDbRazorpaySettings();
-    const envFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
-    const envKeyType = detectKeyType(envCfg.keyId);
-    let envIssue: string | null = null;
-    if (envFlag && !envCfg.enabled) {
-      if (!envCfg.keyId) {
-        envIssue = "ENV RAZORPAY_KEY_ID is missing";
-      } else if (!envCfg.keySecret) {
-        envIssue = "ENV RAZORPAY_KEY_SECRET is missing";
-      } else if (envKeyType === "unknown") {
-        envIssue = `ENV RAZORPAY_KEY_ID has unrecognized prefix for ${envCfg.mode} mode (expected ${envCfg.mode === "live" ? "rzp_live_" : "rzp_test_"})`;
-      } else {
-        envIssue = `ENV RAZORPAY_MODE=${envCfg.mode} conflicts with ${envKeyType} RAZORPAY_KEY_ID`;
-      }
-    }
-
-    if (envCfg.enabled) {
-      const keyType = detectKeyType(envCfg.keyId);
-      const webhookConfigured = Boolean(
-        envCfg.webhookSecret || cleanSecretValue(dbSettings?.razorpayWebhookSecret),
-      );
-      return {
-        enabled: true,
-        mode: envCfg.mode,
-        source: "env",
-        keyType,
-        keyModeMatch: isKeyValidForMode(envCfg.keyId, envCfg.mode),
-        hasSecret: Boolean(envCfg.keySecret),
-        webhookConfigured,
-        envIssue: null,
-      };
-    }
-
-    const dbCfg = resolveDbConfig(dbSettings, envCfg);
-    if (dbCfg?.enabled) {
-      return {
-        enabled: true,
-        mode: dbCfg.mode,
-        source: "db",
-        keyType: detectKeyType(dbCfg.keyId),
-        keyModeMatch: isKeyValidForMode(dbCfg.keyId, dbCfg.mode),
-        hasSecret: Boolean(dbCfg.keySecret),
-        webhookConfigured: Boolean(dbCfg.webhookSecret),
-        envIssue,
-      };
-    }
-
-    const candidateKey = envFlag ? envCfg.keyId : cleanSecretValue(dbSettings?.razorpayKeyId) || envCfg.keyId;
-    const candidateMode = envFlag ? envCfg.mode : cleanSecretValue(dbSettings?.razorpayMode) === "live" ? "live" : "test";
-    const candidateSecret = envFlag ? envCfg.keySecret : cleanSecretValue(dbSettings?.razorpayKeySecret) || envCfg.keySecret;
-
-    return {
-      enabled: false,
-      mode: candidateMode,
-      source: "none",
-      keyType: detectKeyType(candidateKey),
-      keyModeMatch: isKeyValidForMode(candidateKey, candidateMode),
-      hasSecret: Boolean(candidateSecret),
-      webhookConfigured: Boolean(
-        envCfg.webhookSecret || cleanSecretValue(dbSettings?.razorpayWebhookSecret),
-      ),
-      envIssue,
-    };
+    return resolveAuthoritativeEnvState().diagnostics;
   }
 
   async isEnabledAsync(): Promise<boolean> {
-    return (await this.getConfig()).enabled;
+    return resolveAuthoritativeEnvState().config.enabled;
   }
 
-  private async requestRazorpayOrder(
-    cfg: ResolvedRazorpayConfig,
-    source: "env" | "db",
-    input: CreateGatewayOrderInput,
-  ): Promise<CreateGatewayOrderResult> {
-    const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
+  /**
+   * Executes a read-only GET /v1/orders?count=1 against Razorpay API to confirm
+   * that Key ID and Key Secret form a valid matching credential pair.
+   */
+  async verifyCredentialsWithApi(forceRefresh = false): Promise<RazorpayApiVerificationResult> {
+    const { config, diagnostics } = resolveAuthoritativeEnvState();
+    if (!config.enabled) {
+      return {
+        checked: false,
+        verified: false,
+        httpStatus: null,
+        issue: diagnostics.envIssue || "Razorpay is not enabled in environment configuration",
+      };
+    }
+
+    const fingerprint = crypto
+      .createHash("sha256")
+      .update(`${config.mode}:${config.keyId}:${config.keySecret}`)
+      .digest("hex");
+
+    if (
+      !forceRefresh &&
+      cachedCredentialProbe &&
+      cachedCredentialProbe.fingerprint === fingerprint &&
+      cachedCredentialProbe.expiresAt > Date.now()
+    ) {
+      return cachedCredentialProbe.result;
+    }
+
+    const authHeader = `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`;
+    try {
+      const res = await fetch("https://api.razorpay.com/v1/orders?count=1", {
+        method: "GET",
+        signal: AbortSignal.timeout(6_000),
+        headers: { Authorization: authHeader },
+      });
+
+      const result: RazorpayApiVerificationResult = res.ok
+        ? { checked: true, verified: true, httpStatus: res.status, issue: null }
+        : {
+            checked: true,
+            verified: false,
+            httpStatus: res.status,
+            issue:
+              res.status === 401
+                ? `Configured ${config.mode} Key ID and Key Secret failed Razorpay authentication (401)`
+                : `Razorpay credential check returned HTTP ${res.status}`,
+          };
+
+      cachedCredentialProbe = {
+        fingerprint,
+        expiresAt: Date.now() + VERIFY_CACHE_TTL_MS,
+        result,
+      };
+      return result;
+    } catch {
+      return {
+        checked: false,
+        verified: false,
+        httpStatus: null,
+        issue: "Could not reach Razorpay API to verify credential pair",
+      };
+    }
+  }
+
+  async createOrder(input: CreateGatewayOrderInput): Promise<CreateGatewayOrderResult> {
+    if (!Number.isSafeInteger(input.amountInPaise) || input.amountInPaise < 100) {
+      throw new RazorpayGatewayError({
+        message: `Invalid Razorpay amount in paise: ${input.amountInPaise}. Minimum payable amount is 100 paise (INR 1.00).`,
+        code: "RAZORPAY_INVALID_AMOUNT",
+        httpStatus: 400,
+      });
+    }
+    if (String(input.currency || "").toUpperCase() !== "INR") {
+      throw new RazorpayGatewayError({
+        message: `Unsupported Razorpay currency: ${input.currency}.`,
+        code: "RAZORPAY_INVALID_AMOUNT",
+        httpStatus: 400,
+      });
+    }
+
+    const { config, diagnostics } = resolveAuthoritativeEnvState();
+    if (!config.enabled) {
+      throw new RazorpayGatewayError({
+        message: diagnostics.envIssue || "Razorpay environment configuration is invalid or disabled.",
+        code: !diagnostics.keyModeMatch || !diagnostics.siteUrlValid
+          ? "RAZORPAY_CONFIG_CONFLICT"
+          : diagnostics.keyType === "missing"
+            ? "RAZORPAY_MISSING_KEY"
+            : "RAZORPAY_NOT_ENABLED",
+        httpStatus: 503,
+        mode: config.mode,
+        source: "none",
+      });
+    }
+
+    const authHeader = `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`;
     let response: Response;
     try {
       response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -343,8 +423,8 @@ export class RazorpayPaymentProvider implements PaymentProvider {
           : `Razorpay network error: ${networkErr instanceof Error ? networkErr.message : "unknown"}`,
         code: isTimeout ? "RAZORPAY_TIMEOUT" : "RAZORPAY_UPSTREAM_ERROR",
         httpStatus: 502,
-        mode: cfg.mode,
-        source,
+        mode: config.mode,
+        source: "env",
       });
     }
 
@@ -366,8 +446,8 @@ export class RazorpayPaymentProvider implements PaymentProvider {
         message: `Razorpay order creation failed (${response.status}): ${errText}`,
         code: response.status === 401 ? "RAZORPAY_AUTH_FAILED" : "RAZORPAY_UPSTREAM_ERROR",
         httpStatus: response.status,
-        mode: cfg.mode,
-        source,
+        mode: config.mode,
+        source: "env",
         razorpayErrorCode: razorpayErrorCode || description.slice(0, 80),
       });
     }
@@ -392,8 +472,8 @@ export class RazorpayPaymentProvider implements PaymentProvider {
         message: `Invalid Razorpay order response payload (id=${Boolean(providerOrderId)}, amount=${responseAmount}, expected=${input.amountInPaise}, currency=${responseCurrency})`,
         code: "RAZORPAY_INVALID_RESPONSE",
         httpStatus: 502,
-        mode: cfg.mode,
-        source,
+        mode: config.mode,
+        source: "env",
       });
     }
 
@@ -402,135 +482,83 @@ export class RazorpayPaymentProvider implements PaymentProvider {
       providerOrderId,
       amountInPaise: responseAmount,
       currency: "INR",
-      publicKeyId: cfg.keyId,
-      mode: cfg.mode,
+      publicKeyId: config.keyId,
+      mode: config.mode,
     };
   }
 
-  async createOrder(input: CreateGatewayOrderInput): Promise<CreateGatewayOrderResult> {
-    if (!Number.isSafeInteger(input.amountInPaise) || input.amountInPaise < 100) {
-      throw new RazorpayGatewayError({
-        message: `Invalid Razorpay amount in paise: ${input.amountInPaise}. Minimum payable amount is 100 paise (INR 1.00).`,
-        code: "RAZORPAY_INVALID_AMOUNT",
-        httpStatus: 400,
-      });
-    }
-    if (String(input.currency || "").toUpperCase() !== "INR") {
-      throw new RazorpayGatewayError({
-        message: `Unsupported Razorpay currency: ${input.currency}.`,
-        code: "RAZORPAY_INVALID_AMOUNT",
-        httpStatus: 400,
-      });
-    }
-
-    const envCfg = resolveEnvConfig();
-    const primary = await this.getConfig();
-    if (!primary.enabled) {
-      throw new RazorpayGatewayError({
-        message:
-          "Razorpay is not active. Configure RAZORPAY_ENABLED=true and valid server credentials matching the active mode.",
-        code: !primary.keyId ? "RAZORPAY_MISSING_KEY" : "RAZORPAY_NOT_ENABLED",
-        httpStatus: 503,
-        mode: primary.mode,
-        source: "none",
-      });
-    }
-
-    const primarySource: "env" | "db" =
-      envCfg.enabled && primary.keyId === envCfg.keyId ? "env" : "db";
-
-    if (!primary.keyId) {
-      throw new RazorpayGatewayError({
-        message: "Razorpay public Key ID is missing.",
-        code: "RAZORPAY_MISSING_KEY",
-        httpStatus: 503,
-        mode: primary.mode,
-        source: primarySource,
-      });
-    }
-
-    try {
-      return await this.requestRazorpayOrder(primary, primarySource, input);
-    } catch (err) {
-      // If ENV credentials fail HTTP 401 auth, safely check same-mode fallback credentials
-      // (never silently downgrade a live checkout to test credentials).
-      if (err instanceof RazorpayGatewayError && err.code === "RAZORPAY_AUTH_FAILED") {
-        const candidates = await this.getCandidateConfigs();
-        const sameModeFallbacks = candidates.filter(
-          (c) =>
-            c.mode === primary.mode &&
-            (c.keyId !== primary.keyId || c.keySecret !== primary.keySecret),
-        );
-        for (const fallbackCfg of sameModeFallbacks) {
-          try {
-            const recovered = await this.requestRazorpayOrder(
-              fallbackCfg,
-              envCfg.enabled && fallbackCfg.keyId === envCfg.keyId ? "env" : "db",
-              input,
-            );
-            console.warn("[razorpay] Primary credentials returned 401; recovered using same-mode fallback config", {
-              mode: primary.mode,
-              orderNumber: input.orderNumber,
-            });
-            return recovered;
-          } catch {
-            // Keep trying any remaining same-mode config, otherwise throw original auth failure
-          }
-        }
-      }
-      throw err;
-    }
-  }
-
   verifySignature(input: VerifyPaymentInput): boolean {
-    return verifyRazorpayPaymentSignature(input, resolveEnvConfig().keySecret);
-  }
-
-  async getCandidateConfigs(): Promise<ResolvedRazorpayConfig[]> {
-    const configs: ResolvedRazorpayConfig[] = [];
-    const envCfg = resolveEnvConfig();
-    if (envCfg.enabled && envCfg.keyId && envCfg.keySecret) {
-      configs.push(envCfg);
-    }
-
-    const dbSettings = await readDbRazorpaySettings();
-    const dbCfg = resolveDbConfig(dbSettings, envCfg);
-    if (
-      dbCfg?.enabled &&
-      !configs.some(
-        (c) =>
-          c.keyId === dbCfg.keyId &&
-          c.keySecret === dbCfg.keySecret &&
-          c.webhookSecret === dbCfg.webhookSecret,
-      )
-    ) {
-      configs.push(dbCfg);
-    }
-
-    return configs;
+    const { config } = resolveAuthoritativeEnvState();
+    if (!config.enabled || !config.keySecret) return false;
+    return verifyRazorpayPaymentSignature(input, config.keySecret);
   }
 
   async verifySignatureAsync(input: VerifyPaymentInput): Promise<boolean> {
-    const configs = await this.getCandidateConfigs();
-    return configs.some((cfg) => verifyRazorpayPaymentSignature(input, cfg.keySecret));
+    return this.verifySignature(input);
   }
 
   async fetchPaymentFromApi(
     providerPaymentId: string,
   ): Promise<RazorpayOrderPaymentSnapshot | null> {
-    const configs = await this.getCandidateConfigs();
-    for (const cfg of configs) {
-      try {
-        const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
-        const res = await fetch(
-          `https://api.razorpay.com/v1/payments/${encodeURIComponent(providerPaymentId)}`,
-          {
-            signal: AbortSignal.timeout(RAZORPAY_API_TIMEOUT_MS),
-            headers: { Authorization: authHeader },
-          },
-        );
-        if (!res.ok) continue;
-        const data = (await res.json()) as {
+    const { config } = resolveAuthoritativeEnvState();
+    if (!config.enabled) return null;
+
+    try {
+      const authHeader = `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`;
+      const res = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(providerPaymentId)}`,
+        {
+          signal: AbortSignal.timeout(RAZORPAY_API_TIMEOUT_MS),
+          headers: { Authorization: authHeader },
+        },
+      );
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        id?: string;
+        order_id?: string;
+        status?: string;
+        captured?: boolean;
+        amount?: number;
+        currency?: string;
+        method?: string;
+        error_description?: string | null;
+      };
+      if (data.id && data.order_id && data.status) {
+        return {
+          id: data.id,
+          orderId: data.order_id,
+          status: data.status,
+          captured: Boolean(data.captured),
+          amountInPaise: Number(data.amount ?? 0),
+          currency: String(data.currency || "INR").toUpperCase(),
+          method: data.method ?? null,
+          errorDescription: data.error_description ?? null,
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  async fetchOrderPaymentsFromApi(
+    providerOrderId: string,
+  ): Promise<RazorpayOrderPaymentSnapshot[]> {
+    const { config } = resolveAuthoritativeEnvState();
+    if (!config.enabled) return [];
+
+    try {
+      const authHeader = `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`;
+      const res = await fetch(
+        `https://api.razorpay.com/v1/orders/${encodeURIComponent(providerOrderId)}/payments`,
+        {
+          signal: AbortSignal.timeout(RAZORPAY_API_TIMEOUT_MS),
+          headers: { Authorization: authHeader },
+        },
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        items?: {
           id?: string;
           order_id?: string;
           status?: string;
@@ -539,70 +567,24 @@ export class RazorpayPaymentProvider implements PaymentProvider {
           currency?: string;
           method?: string;
           error_description?: string | null;
-        };
-        if (data.id && data.order_id && data.status) {
-          return {
-            id: data.id,
-            orderId: data.order_id,
-            status: data.status,
-            captured: Boolean(data.captured),
-            amountInPaise: Number(data.amount ?? 0),
-            currency: String(data.currency || "INR").toUpperCase(),
-            method: data.method ?? null,
-            errorDescription: data.error_description ?? null,
-          };
-        }
-      } catch {
-        // Try next candidate config
+        }[];
+      };
+      if (Array.isArray(data.items)) {
+        return data.items
+          .filter((p) => p.id && p.order_id && p.status)
+          .map((p) => ({
+            id: p.id!,
+            orderId: p.order_id!,
+            status: p.status!,
+            captured: Boolean(p.captured),
+            amountInPaise: Number(p.amount ?? 0),
+            currency: String(p.currency || "INR").toUpperCase(),
+            method: p.method ?? null,
+            errorDescription: p.error_description ?? null,
+          }));
       }
-    }
-    return null;
-  }
-
-  async fetchOrderPaymentsFromApi(
-    providerOrderId: string,
-  ): Promise<RazorpayOrderPaymentSnapshot[]> {
-    const configs = await this.getCandidateConfigs();
-    for (const cfg of configs) {
-      try {
-        const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
-        const res = await fetch(
-          `https://api.razorpay.com/v1/orders/${encodeURIComponent(providerOrderId)}/payments`,
-          {
-            signal: AbortSignal.timeout(RAZORPAY_API_TIMEOUT_MS),
-            headers: { Authorization: authHeader },
-          },
-        );
-        if (!res.ok) continue;
-        const data = (await res.json()) as {
-          items?: {
-            id?: string;
-            order_id?: string;
-            status?: string;
-            captured?: boolean;
-            amount?: number;
-            currency?: string;
-            method?: string;
-            error_description?: string | null;
-          }[];
-        };
-        if (Array.isArray(data.items)) {
-          return data.items
-            .filter((p) => p.id && p.order_id && p.status)
-            .map((p) => ({
-              id: p.id!,
-              orderId: p.order_id!,
-              status: p.status!,
-              captured: Boolean(p.captured),
-              amountInPaise: Number(p.amount ?? 0),
-              currency: String(p.currency || "INR").toUpperCase(),
-              method: p.method ?? null,
-              errorDescription: p.error_description ?? null,
-            }));
-        }
-      } catch {
-        // Try next candidate config
-      }
+    } catch {
+      return [];
     }
     return [];
   }
@@ -627,38 +609,22 @@ export class RazorpayPaymentProvider implements PaymentProvider {
   }
 
   verifyWebhookSignature(rawBody: string, signature: string): boolean {
-    return verifyRazorpayWebhookHmac(rawBody, signature, resolveEnvConfig().webhookSecret);
+    const { config } = resolveAuthoritativeEnvState();
+    if (!config.webhookSecret) return false;
+    return verifyRazorpayWebhookHmac(rawBody, signature, config.webhookSecret);
   }
 
   async verifyWebhookSignatureAsync(rawBody: string, signature: string): Promise<boolean> {
-    const secrets = new Set<string>();
-    const envSecret = resolveEnvConfig().webhookSecret;
-    if (envSecret) secrets.add(envSecret);
-
-    const dbSettings = await readDbRazorpaySettings();
-    const dbSecret = cleanSecretValue(dbSettings?.razorpayWebhookSecret);
-    if (dbSecret) secrets.add(dbSecret);
-
-    const configs = await this.getCandidateConfigs();
-    for (const cfg of configs) {
-      if (cfg.webhookSecret) secrets.add(cfg.webhookSecret);
-    }
-
-    for (const secret of secrets) {
-      if (verifyRazorpayWebhookHmac(rawBody, signature, secret)) {
-        return true;
-      }
-    }
-    return false;
+    return this.verifyWebhookSignature(rawBody, signature);
   }
 
   async createRefund(input: RefundPaymentInput): Promise<RefundPaymentResult> {
-    const cfg = await this.getConfig();
-    if (!cfg.enabled) {
-      throw new Error("Razorpay is not enabled for automated refunds.");
+    const { config, diagnostics } = resolveAuthoritativeEnvState();
+    if (!config.enabled) {
+      throw new Error(diagnostics.envIssue || "Razorpay is not enabled for automated refunds.");
     }
 
-    const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
+    const authHeader = `Basic ${Buffer.from(`${config.keyId}:${config.keySecret}`).toString("base64")}`;
     const response = await fetch(
       `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}/refund`,
       {
