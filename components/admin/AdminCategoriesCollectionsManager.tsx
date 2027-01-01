@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { Pencil, Plus, Trash2, UploadCloud } from "lucide-react";
+import { Loader2, Pencil, Plus, Trash2, UploadCloud } from "lucide-react";
 
 export interface AdminCategoryItem {
   id: string;
@@ -29,10 +29,18 @@ export function AdminCategoriesCollectionsManager({
   categories,
   collections,
   onReload,
+  onCategorySaved,
+  onCategoryDeleted,
+  onCollectionSaved,
+  onCollectionDeleted,
 }: {
   categories: AdminCategoryItem[];
   collections: AdminCollectionItem[];
   onReload: () => Promise<void>;
+  onCategorySaved?: (cat: AdminCategoryItem, isEdit: boolean) => void;
+  onCategoryDeleted?: (id: string, archivedCat?: AdminCategoryItem) => void;
+  onCollectionSaved?: (col: AdminCollectionItem, isEdit: boolean) => void;
+  onCollectionDeleted?: (id: string) => void;
 }) {
   const [editingCat, setEditingCat] = useState<AdminCategoryItem | null>(null);
   const [catName, setCatName] = useState("");
@@ -40,6 +48,7 @@ export function AdminCategoriesCollectionsManager({
   const [catImg, setCatImg] = useState("");
   const [catOrder, setCatOrder] = useState("1");
   const [catActive, setCatActive] = useState(true);
+  const [savingCat, setSavingCat] = useState(false);
 
   const [editingCol, setEditingCol] = useState<AdminCollectionItem | null>(null);
   const [colName, setColName] = useState("");
@@ -47,7 +56,9 @@ export function AdminCategoriesCollectionsManager({
   const [colImg, setColImg] = useState("");
   const [colOrder, setColOrder] = useState("1");
   const [colActive, setColActive] = useState(true);
+  const [savingCol, setSavingCol] = useState(false);
 
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
 
   const uploadImg = async (files: FileList | null, target: "cat" | "col") => {
@@ -67,78 +78,146 @@ export function AdminCategoriesCollectionsManager({
 
   const saveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingCat) return;
+    setSavingCat(true);
     setFeedback("");
-    const res = await fetch("/api/admin/categories", {
-      method: editingCat ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(editingCat ? { id: editingCat.id } : {}),
-        name: catName,
-        description: catDesc || null,
-        imageUrl: catImg || null,
-        sortOrder: Number(catOrder) || categories.length + 1,
-        isActive: catActive,
-      }),
-    });
-    if (res.ok) {
-      setEditingCat(null);
-      setCatName("");
-      setCatDesc("");
-      setCatImg("");
-      setCatOrder(String(categories.length + 1));
-      setCatActive(true);
-      setFeedback("Category saved.");
-      await onReload();
-    } else {
+    const isEdit = Boolean(editingCat);
+    try {
+      const res = await fetch("/api/admin/categories", {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingCat ? { id: editingCat.id } : {}),
+          name: catName,
+          description: catDesc || null,
+          imageUrl: catImg || null,
+          sortOrder: Number(catOrder) || categories.length + 1,
+          isActive: catActive,
+        }),
+      });
       const data = await res.json();
-      setFeedback(data.error || "Failed to save category.");
+      if (res.ok && data?.category) {
+        setEditingCat(null);
+        setCatName("");
+        setCatDesc("");
+        setCatImg("");
+        setCatOrder(String(categories.length + (isEdit ? 1 : 2)));
+        setCatActive(true);
+        setFeedback("Category saved & synced.");
+        if (onCategorySaved) onCategorySaved(data.category, isEdit);
+        else await onReload();
+      } else {
+        setFeedback(data.error || "Failed to save category.");
+      }
+    } catch {
+      setFeedback("Network error saving category.");
+    } finally {
+      setSavingCat(false);
     }
   };
 
   const saveCollection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingCol) return;
+    setSavingCol(true);
     setFeedback("");
-    const res = await fetch("/api/admin/collections", {
-      method: editingCol ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(editingCol ? { id: editingCol.id } : {}),
-        name: colName,
-        description: colDesc || null,
-        bannerImageUrl: colImg || null,
-        sortOrder: Number(colOrder) || collections.length + 1,
-        isActive: colActive,
-      }),
-    });
-    if (res.ok) {
-      setEditingCol(null);
-      setColName("");
-      setColDesc("");
-      setColImg("");
-      setColOrder(String(collections.length + 1));
-      setColActive(true);
-      setFeedback("Collection saved.");
-      await onReload();
-    } else {
+    const isEdit = Boolean(editingCol);
+    try {
+      const res = await fetch("/api/admin/collections", {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingCol ? { id: editingCol.id } : {}),
+          name: colName,
+          description: colDesc || null,
+          bannerImageUrl: colImg || null,
+          sortOrder: Number(colOrder) || collections.length + 1,
+          isActive: colActive,
+        }),
+      });
       const data = await res.json();
-      setFeedback(data.error || "Failed to save collection.");
+      if (res.ok && data?.collection) {
+        setEditingCol(null);
+        setColName("");
+        setColDesc("");
+        setColImg("");
+        setColOrder(String(collections.length + (isEdit ? 1 : 2)));
+        setColActive(true);
+        setFeedback("Collection saved & synced.");
+        if (onCollectionSaved) onCollectionSaved(data.collection, isEdit);
+        else await onReload();
+      } else {
+        setFeedback(data.error || "Failed to save collection.");
+      }
+    } catch {
+      setFeedback("Network error saving collection.");
+    } finally {
+      setSavingCol(false);
+    }
+  };
+
+  const deleteCategory = async (cat: AdminCategoryItem) => {
+    if (busyId) return;
+    setBusyId(cat.id);
+    setFeedback("");
+    try {
+      const res = await fetch(`/api/admin/categories?id=${cat.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data?.error || "Failed to remove category.");
+        return;
+      }
+      setFeedback(data.archived ? `Archived category "${cat.name}".` : `Deleted category "${cat.name}".`);
+      if (onCategoryDeleted) onCategoryDeleted(cat.id, data.archived ? data.category : undefined);
+      else await onReload();
+    } catch {
+      setFeedback("Network error removing category.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteCollection = async (col: AdminCollectionItem) => {
+    if (busyId) return;
+    setBusyId(col.id);
+    setFeedback("");
+    try {
+      const res = await fetch(`/api/admin/collections?id=${col.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data?.error || "Failed to remove collection.");
+        return;
+      }
+      setFeedback(`Deleted collection "${col.name}".`);
+      if (onCollectionDeleted) onCollectionDeleted(col.id);
+      else await onReload();
+    } catch {
+      setFeedback("Network error removing collection.");
+    } finally {
+      setBusyId(null);
     }
   };
 
   return (
     <div className="space-y-6">
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Categories */}
-        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
-          <h2 className="font-bold text-lg">Categories</h2>
+        <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+          <h2 className="font-bold text-lg text-[#07111F]">Categories ({categories.length})</h2>
 
-          <form onSubmit={saveCategory} className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
+          <form onSubmit={saveCategory} className="rounded-xl bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
             <p className="font-semibold text-[#1677FF]">
               {editingCat ? `Editing: ${editingCat.name}` : "Add New Category"}
             </p>
@@ -208,10 +287,11 @@ export function AdminCategoriesCollectionsManager({
                 )}
                 <button
                   type="submit"
-                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
+                  disabled={savingCat}
+                  className="rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {editingCat ? "Update" : "Add Category"}
+                  {savingCat ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  {savingCat ? "Saving..." : editingCat ? "Update Category" : "Add Category"}
                 </button>
               </div>
             </div>
@@ -256,14 +336,12 @@ export function AdminCategoriesCollectionsManager({
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await fetch(`/api/admin/categories?id=${c.id}`, { method: "DELETE" });
-                      await onReload();
-                    }}
-                    className="p-1.5 rounded-none hover:bg-red-50 text-red-600"
+                    disabled={busyId === c.id}
+                    onClick={() => deleteCategory(c)}
+                    className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 disabled:opacity-50 cursor-pointer"
                     aria-label={`Remove ${c.name}`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {busyId === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
@@ -272,10 +350,10 @@ export function AdminCategoriesCollectionsManager({
         </div>
 
         {/* Collections */}
-        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
-          <h2 className="font-bold text-lg">Collections</h2>
+        <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+          <h2 className="font-bold text-lg text-[#07111F]">Collections ({collections.length})</h2>
 
-          <form onSubmit={saveCollection} className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
+          <form onSubmit={saveCollection} className="rounded-xl bg-[#F5F8FC] border border-[#E4EAF2] p-4 space-y-3">
             <p className="font-semibold text-[#1677FF]">
               {editingCol ? `Editing: ${editingCol.name}` : "Add New Collection"}
             </p>
@@ -345,10 +423,11 @@ export function AdminCategoriesCollectionsManager({
                 )}
                 <button
                   type="submit"
-                  className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1"
+                  disabled={savingCol}
+                  className="rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {editingCol ? "Update" : "Add Collection"}
+                  {savingCol ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  {savingCol ? "Saving..." : editingCol ? "Update Collection" : "Add Collection"}
                 </button>
               </div>
             </div>
@@ -393,14 +472,12 @@ export function AdminCategoriesCollectionsManager({
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await fetch(`/api/admin/collections?id=${c.id}`, { method: "DELETE" });
-                      await onReload();
-                    }}
-                    className="p-1.5 rounded-none hover:bg-red-50 text-red-600"
+                    disabled={busyId === c.id}
+                    onClick={() => deleteCollection(c)}
+                    className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 disabled:opacity-50 cursor-pointer"
                     aria-label={`Remove ${c.name}`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {busyId === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>

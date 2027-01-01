@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Palette, RotateCcw } from "lucide-react";
+import { Loader2, Palette, RotateCcw } from "lucide-react";
 import {
   DARK_THEME_PRESET,
   DEFAULT_THEME_CONFIG,
@@ -26,9 +26,11 @@ const COLOR_FIELDS: { key: keyof ThemeConfigData; label: string }[] = [
 export function AdminThemeCustomizer({
   initialTheme,
   onReload,
+  onSettingsSaved,
 }: {
   initialTheme: Partial<ThemeConfigData> | null | undefined;
   onReload: () => Promise<void>;
+  onSettingsSaved?: (settings: Record<string, unknown>) => void;
 }) {
   const [theme, setTheme] = useState<ThemeConfigData>(() => resolveThemeConfig(initialTheme));
   const [saving, setSaving] = useState(false);
@@ -44,19 +46,30 @@ export function AdminThemeCustomizer({
   };
 
   const handlePublish = async () => {
+    if (saving) return;
     setSaving(true);
     setFeedback("");
-    const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ themeConfig: theme }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) setFeedback(data.error || "Failed to publish theme.");
-    else {
-      setFeedback("Theme published and applied across the storefront.");
-      await onReload();
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ themeConfig: theme }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to publish theme.");
+      } else {
+        setFeedback("Theme published and applied across the storefront.");
+        if (onSettingsSaved && data.settings) {
+          onSettingsSaved(data.settings);
+        } else {
+          await onReload();
+        }
+      }
+    } catch {
+      setFeedback("Network error while publishing theme.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -76,14 +89,14 @@ export function AdminThemeCustomizer({
           <button
             type="button"
             onClick={() => applyPreset(DEFAULT_THEME_CONFIG)}
-            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Thunder Blue (Light)
           </button>
           <button
             type="button"
             onClick={() => applyPreset(DARK_THEME_PRESET)}
-            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#1677FF] transition-colors cursor-pointer"
           >
             Midnight Navy (Dark)
           </button>
@@ -91,22 +104,29 @@ export function AdminThemeCustomizer({
             type="button"
             onClick={handlePublish}
             disabled={saving}
-            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
           >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {saving ? "Publishing..." : "Publish Theme"}
           </button>
         </div>
       </div>
 
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Controls */}
-        <div className="lg:col-span-7 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="lg:col-span-7 rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4EAF2] pb-4">
             <div>
               <p className="font-semibold text-sm">Appearance Mode</p>

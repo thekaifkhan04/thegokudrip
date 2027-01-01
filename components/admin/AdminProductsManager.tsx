@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Image from "next/image";
-import { Plus, Trash2, UploadCloud } from "lucide-react";
+import { Loader2, Plus, Search, Trash2, UploadCloud } from "lucide-react";
 import { formatINR } from "@/lib/utils/format";
 
 interface AdminVariant {
@@ -70,14 +70,23 @@ export function AdminProductsManager({
   categories,
   collections,
   onReload,
+  onProductSaved,
+  onProductRemoved,
 }: {
   products: AdminProduct[];
   categories: { id: string; name: string; slug: string }[];
   collections: { id: string; name: string; slug: string }[];
   onReload: () => Promise<void>;
+  onProductSaved?: (product: AdminProduct, isEdit: boolean) => void;
+  onProductRemoved?: (id: string, archivedProduct?: AdminProduct) => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("all");
+  const [confirmTarget, setConfirmTarget] = useState<AdminProduct | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [listFeedback, setListFeedback] = useState("");
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -391,6 +400,7 @@ export function AdminProductsManager({
     };
 
     try {
+      const isEdit = Boolean(editingId);
       const url = editingId ? `/api/admin/products/${editingId}` : "/api/admin/products";
       const res = await fetch(url, {
         method: editingId ? "PATCH" : "POST",
@@ -403,7 +413,14 @@ export function AdminProductsManager({
         setSaving(false);
         return;
       }
-      await onReload();
+      setListFeedback(
+        isEdit ? `Updated "${data.product?.name || name}" & synced storefront.` : `Created "${data.product?.name || name}".`,
+      );
+      if (onProductSaved && data.product) {
+        onProductSaved(data.product, isEdit);
+      } else {
+        await onReload();
+      }
       setShowForm(false);
     } catch {
       setFeedback("Network error saving product.");
@@ -412,17 +429,52 @@ export function AdminProductsManager({
     }
   };
 
-  const handleArchiveOrDelete = async (id: string) => {
-    if (!confirm("Archive or delete this product?")) return;
-    await fetch(`/api/admin/products/${id}?permanent=true`, { method: "DELETE" });
-    await onReload();
+  const handleConfirmArchiveOrDelete = async () => {
+    if (!confirmTarget || deleting) return;
+    setDeleting(true);
+    setListFeedback("");
+    try {
+      const res = await fetch(`/api/admin/products/${confirmTarget.id}?permanent=true`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setListFeedback(data?.error || "Failed to remove product.");
+        return;
+      }
+      setListFeedback(
+        data.archived
+          ? `Archived "${confirmTarget.name}" (preserved historical order records).`
+          : `Deleted "${confirmTarget.name}" from catalog.`,
+      );
+      if (onProductRemoved) {
+        onProductRemoved(confirmTarget.id, data.archived ? data.product : undefined);
+      } else {
+        await onReload();
+      }
+      setConfirmTarget(null);
+    } catch {
+      setListFeedback("Network error removing product.");
+    } finally {
+      setDeleting(false);
+    }
   };
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (statusFilter === "active" && !p.isActive) return false;
+      if (statusFilter === "archived" && p.isActive) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, search, statusFilter]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-bold text-xl">Product Catalog ({products.length})</h2>
+          <h2 className="font-bold text-xl text-[#07111F]">Product Catalog ({products.length})</h2>
           <p className="text-xs text-[#7D8795]">
             Manage SKUs, INR prices, variants, and product images.
           </p>
@@ -430,16 +482,28 @@ export function AdminProductsManager({
         <button
           type="button"
           onClick={openNew}
-          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+          className="rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Product
         </button>
       </div>
 
+      {listFeedback && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(listFeedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          {listFeedback}
+        </div>
+      )}
+
       {showForm && (
         <form
           onSubmit={handleSave}
-          className="rounded-none bg-white border border-[#1677FF]/35 p-6 space-y-6 shadow-xl"
+          className="rounded-xl bg-white border border-[#1677FF]/35 p-6 space-y-6 shadow-xl tgd-admin-panel-enter"
         >
           <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3">
             <h3 className="font-bold text-lg">
@@ -1043,15 +1107,43 @@ export function AdminProductsManager({
           <button
             type="submit"
             disabled={saving}
-            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
           >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {saving ? "Saving..." : editingId ? "Update Product" : "Create Product"}
           </button>
         </form>
       )}
 
+      {/* Search & Status Filter */}
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-[#7D8795] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search products by name or SKU..."
+            className="tgd-input w-full pl-9 pr-3 py-2"
+          />
+        </div>
+        <div className="inline-flex rounded-lg bg-[#F5F8FC] border border-[#E4EAF2] p-1 text-xs font-semibold">
+          {(["all", "active", "archived"] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-md capitalize transition-colors cursor-pointer ${
+                statusFilter === st ? "bg-[#07111F] text-white" : "text-[#7D8795] hover:text-[#07111F]"
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Product Table */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] overflow-x-auto">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] overflow-x-auto shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F5F8FC] uppercase font-semibold border-b border-[#E4EAF2] text-[#7D8795]">
             <tr>
@@ -1064,51 +1156,51 @@ export function AdminProductsManager({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E4EAF2]">
-            {products.map((p) => {
+            {filteredProducts.map((p) => {
               const totalStock = p.variants.reduce((acc, v) => acc + v.stock, 0);
               const img = p.wardrobeImageUrl || p.images[0]?.url || "/images/products/goku-ronin-tee.webp";
               return (
-                <tr key={p.id} className="hover:bg-[#F5F8FC]/70">
+                <tr key={p.id} className="hover:bg-[#F5F8FC]/70 transition-colors">
                   <td className="p-3.5">
                     <div className="flex items-center gap-3">
-                      <div className="relative w-10 h-12 rounded-none bg-[#F5F8FC] border border-[#E4EAF2] flex-shrink-0">
+                      <div className="relative w-10 h-12 rounded-lg bg-[#F5F8FC] border border-[#E4EAF2] flex-shrink-0 overflow-hidden">
                         <Image src={img} alt={p.name} fill sizes="40px" className="object-contain p-0.5" />
                       </div>
                       <div>
-                        <p className="font-bold text-sm">{p.name}</p>
+                        <p className="font-bold text-sm text-[#07111F]">{p.name}</p>
                         <p className="text-[11px] text-[#7D8795]">/{p.slug}</p>
                       </div>
                     </div>
                   </td>
                   <td className="p-3.5 font-medium tabular-nums">{p.sku}</td>
-                  <td className="p-3.5 font-bold">{formatINR(p.price)}</td>
+                  <td className="p-3.5 font-bold tabular-nums">{formatINR(p.price)}</td>
                   <td className="p-3.5">
                     <span className={totalStock <= 5 ? "text-red-600 font-bold" : "font-semibold"}>
                       {totalStock} units
                     </span>
                   </td>
                   <td className="p-3.5 space-x-1">
-                    {!p.isActive && <span className="rounded-none bg-neutral-200 px-1.5 py-0.5">Archived</span>}
-                    {p.isFeatured && <span className="rounded-none bg-[#1677FF]/12 text-[#1677FF] px-1.5 py-0.5 font-semibold">Hero</span>}
+                    {!p.isActive && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[10px] font-semibold">Archived</span>}
+                    {p.isFeatured && <span className="rounded-full bg-[#1677FF]/12 text-[#1677FF] px-2 py-0.5 text-[10px] font-semibold">Hero</span>}
                     {p.isWardrobeItem && (
-                      <span className="rounded-none bg-sky-100 text-sky-800 px-1.5 py-0.5 font-semibold">
+                      <span className="rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[10px] font-semibold">
                         Wardrobe #{p.wardrobeOrder ?? 0}
                       </span>
                     )}
-                    {p.isBestseller && <span className="rounded-none bg-emerald-100 text-emerald-800 px-1.5 py-0.5 font-semibold">Best</span>}
+                    {p.isBestseller && <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-semibold">Best</span>}
                   </td>
-                  <td className="p-3.5 text-right space-x-3">
+                  <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
-                      className="font-semibold text-[#1677FF] hover:underline"
+                      className="rounded-lg border border-[#E4EAF2] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1677FF] hover:border-[#1677FF] cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleArchiveOrDelete(p.id)}
-                      className="text-red-600 hover:underline"
+                      onClick={() => setConfirmTarget(p)}
+                      className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
                     >
                       Remove
                     </button>
@@ -1119,6 +1211,43 @@ export function AdminProductsManager({
           </tbody>
         </table>
       </div>
+
+      {/* Confirmation Modal */}
+      {confirmTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#07111F]/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-[#E4EAF2] shadow-2xl p-6 space-y-4 text-xs tgd-admin-panel-enter">
+            <h3 className="font-bold text-base text-[#07111F]">
+              Remove &ldquo;{confirmTarget.name}&rdquo;?
+            </h3>
+            <p className="text-[#7D8795] leading-relaxed">
+              Products with historical customer orders are archived safely; unused SKUs are deleted permanently.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmTarget(null)}
+                disabled={deleting}
+                className="rounded-lg border border-[#E4EAF2] px-4 py-2 font-semibold text-[#7D8795] hover:text-[#07111F] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmArchiveOrDelete}
+                disabled={deleting}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white px-4 py-2 font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Confirm Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

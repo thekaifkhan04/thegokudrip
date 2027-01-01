@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { ADMIN_COOKIE, cookieOptions, signAdminToken } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError } from "@/lib/utils/api-response";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 import { adminLoginSchema } from "@/lib/validations/schemas";
@@ -59,6 +59,18 @@ export async function POST(request: Request) {
     const passwordMatches = await bcrypt.compare(password, hashToVerify);
 
     if (!admin || !admin.isActive || !admin.passwordHash || !passwordMatches) {
+      scheduleAdminAudit({
+        admin: {
+          sub: admin?.id ?? "000000000000000000000000",
+          email,
+          role: admin?.role ?? "ADMIN",
+        },
+        action: "ADMIN_LOGIN_FAILED",
+        entityType: "AdminUser",
+        entityId: admin?.id ?? null,
+        summary: `Failed admin login attempt for ${email}`,
+        request,
+      });
       return apiError("Invalid admin email or password.", 401);
     }
 
@@ -67,7 +79,7 @@ export async function POST(request: Request) {
       data: { lastLoginAt: new Date() },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin: {
         sub: admin.id,
         email: admin.email,

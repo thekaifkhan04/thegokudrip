@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { Loader2 } from "lucide-react";
 
 interface RuntimeRazorpayDiagnostics {
   enabled: boolean;
@@ -74,10 +75,12 @@ export function AdminSettingsManager({
   initialSettings,
   products,
   onReload,
+  onSettingsSaved,
 }: {
   initialSettings: SettingsPayload;
   products: { id: string; name: string }[];
   onReload: () => Promise<void>;
+  onSettingsSaved?: (settings: Record<string, unknown>) => void;
 }) {
   const [form, setForm] = useState<SettingsPayload>(initialSettings);
   const [saving, setSaving] = useState(false);
@@ -97,28 +100,39 @@ export function AdminSettingsManager({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setFeedback("");
     const payload = { ...form };
     delete payload.runtimeRazorpay;
-    const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) setFeedback(data.error || "Failed to save settings.");
-    else {
-      setFeedback("Storefront & business settings saved to MongoDB.");
-      await onReload();
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to save settings.");
+      } else {
+        setFeedback("Storefront & business settings saved to MongoDB.");
+        if (onSettingsSaved && data.settings) {
+          onSettingsSaved(data.settings);
+        } else {
+          await onReload();
+        }
+      }
+    } catch {
+      setFeedback("Network error saving store settings.");
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-8">
+    <form onSubmit={handleSave} className="space-y-6">
       {/* Business & Razorpay Verification Identity */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-lg">
           Business Identity & Legal Details (Razorpay Readiness)
         </h3>
@@ -197,7 +211,7 @@ export function AdminSettingsManager({
       </div>
 
       {/* Shipping, Taxes, Returns & Payment Settings */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-lg">
           Shipping, Returns & Payment Configuration
         </h3>
@@ -308,7 +322,7 @@ export function AdminSettingsManager({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs bg-[#F5F8FC] border border-[#E4EAF2] p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs rounded-xl bg-[#F5F8FC] border border-[#E4EAF2] p-4">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
                 Effective Mode
@@ -356,7 +370,7 @@ export function AdminSettingsManager({
 
           {initialSettings.runtimeRazorpay?.issues &&
             initialSettings.runtimeRazorpay.issues.length > 0 && (
-              <div className="bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
                 <p className="font-bold">Environment Configuration Issues:</p>
                 <ul className="list-disc pl-4 space-y-0.5">
                   {initialSettings.runtimeRazorpay.issues.map((issue) => (
@@ -369,7 +383,7 @@ export function AdminSettingsManager({
       </div>
 
       {/* Homepage CMS */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5">
         <h3 className="font-bold text-lg">Homepage Content & Showcase Manager</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
@@ -453,7 +467,13 @@ export function AdminSettingsManager({
       </div>
 
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
@@ -461,8 +481,9 @@ export function AdminSettingsManager({
       <button
         type="submit"
         disabled={saving}
-        className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-8 py-3.5 text-xs font-semibold transition-colors disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-7 py-3 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
       >
+        {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
         {saving ? "Saving Settings..." : "Save All Store Settings"}
       </button>
     </form>
@@ -472,9 +493,11 @@ export function AdminSettingsManager({
 export function AdminPoliciesManager({
   policies,
   onReload,
+  onPolicySaved,
 }: {
   policies: AdminPolicy[];
   onReload: () => Promise<void>;
+  onPolicySaved?: (policy: AdminPolicy) => void;
 }) {
   const [selectedSlug, setSelectedSlug] = useState(policies[0]?.slug ?? "return-policy");
   const current = policies.find((p) => p.slug === selectedSlug) ?? policies[0];
@@ -484,6 +507,7 @@ export function AdminPoliciesManager({
   const [summary, setSummary] = useState(current?.summary ?? "");
   const [isPublished, setIsPublished] = useState(current?.isPublished ?? true);
   const [sections, setSections] = useState(current?.sections ?? []);
+  const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
 
   const selectPolicy = (p: AdminPolicy) => {
@@ -498,24 +522,34 @@ export function AdminPoliciesManager({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setFeedback("");
-    const res = await fetch("/api/admin/policies", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        slug: selectedSlug,
-        title,
-        effectiveDate: effectiveDate || null,
-        summary,
-        isPublished,
-        sections,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) setFeedback(data.error || "Failed to save policy.");
-    else {
-      setFeedback("Policy saved & published.");
-      await onReload();
+    try {
+      const res = await fetch("/api/admin/policies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: selectedSlug,
+          title,
+          effectiveDate: effectiveDate || null,
+          summary,
+          isPublished,
+          sections,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to save policy.");
+      } else {
+        setFeedback("Policy saved & published.");
+        if (onPolicySaved && data.policy) onPolicySaved(data.policy);
+        else await onReload();
+      }
+    } catch {
+      setFeedback("Network error saving policy page.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -529,7 +563,7 @@ export function AdminPoliciesManager({
             key={p.slug}
             type="button"
             onClick={() => selectPolicy(p)}
-            className={`w-full text-left rounded-none px-4 py-3 border text-xs font-semibold transition-colors ${
+            className={`w-full text-left rounded-xl px-4 py-3 border text-xs font-semibold transition-colors cursor-pointer ${
               selectedSlug === p.slug
                 ? "bg-[#07111F] text-white border-[#07111F]"
                 : "bg-white border-[#E4EAF2] hover:border-[#1677FF]"
@@ -542,7 +576,7 @@ export function AdminPoliciesManager({
 
       <form
         onSubmit={handleSave}
-        className="lg:col-span-9 rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4 text-xs"
+        className="lg:col-span-9 rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-4 text-xs"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -618,9 +652,11 @@ export function AdminPoliciesManager({
 
         <button
           type="submit"
-          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-7 py-3 font-semibold transition-colors"
+          disabled={saving}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-7 py-3 font-semibold transition-colors disabled:opacity-60 cursor-pointer"
         >
-          Save Policy Page
+          {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {saving ? "Saving Policy..." : "Save Policy Page"}
         </button>
       </form>
     </div>

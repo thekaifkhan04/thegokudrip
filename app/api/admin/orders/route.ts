@@ -13,7 +13,20 @@ export async function GET(request: Request) {
       where: status && status !== "ALL" ? { fulfillmentStatus: status as never } : undefined,
       include: {
         items: true,
-        payments: true,
+        payments: {
+          select: {
+            id: true,
+            provider: true,
+            providerOrderId: true,
+            providerPaymentId: true,
+            amount: true,
+            currency: true,
+            status: true,
+            mode: true,
+            failureReason: true,
+            createdAt: true,
+          },
+        },
         returnRequests: true,
         refunds: true,
       },
@@ -21,7 +34,10 @@ export async function GET(request: Request) {
       take: 100,
     });
 
-    return NextResponse.json({ ok: true, orders });
+    return NextResponse.json(
+      { ok: true, orders },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     return handleAdminError(err);
   }

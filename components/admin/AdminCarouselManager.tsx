@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, Eye, Plus, Trash2, UploadCloud } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, Loader2, Plus, Trash2, UploadCloud } from "lucide-react";
 import { DEFAULT_CAROUSEL_SLIDES, type CarouselSlideData } from "@/lib/theme";
 import { formatINR } from "@/lib/utils/format";
 import { SlideMedia } from "@/components/home/SlideMedia";
@@ -11,10 +11,12 @@ export function AdminCarouselManager({
   initialSlides,
   products,
   onReload,
+  onSettingsSaved,
 }: {
   initialSlides: CarouselSlideData[] | undefined;
   products: AdminProduct[];
   onReload: () => Promise<void>;
+  onSettingsSaved?: (settings: Record<string, unknown>) => void;
 }) {
   const [slides, setSlides] = useState<CarouselSlideData[]>(
     initialSlides?.length ? initialSlides : DEFAULT_CAROUSEL_SLIDES,
@@ -113,21 +115,32 @@ export function AdminCarouselManager({
   };
 
   const handlePublish = async () => {
+    if (saving) return;
     setSaving(true);
     setFeedback("");
-    const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        carouselSlides: slides.map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
-      }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) setFeedback(data.error || "Failed to save carousel slides.");
-    else {
-      setFeedback("Homepage carousel slides published.");
-      await onReload();
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          carouselSlides: slides.map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to save carousel slides.");
+      } else {
+        setFeedback("Homepage carousel slides published & synced.");
+        if (onSettingsSaved && data.settings) {
+          onSettingsSaved(data.settings);
+        } else {
+          await onReload();
+        }
+      }
+    } catch {
+      setFeedback("Network error saving carousel slides.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -148,7 +161,7 @@ export function AdminCarouselManager({
           <button
             type="button"
             onClick={() => setShowPreview((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF] transition-colors cursor-pointer"
           >
             <Eye className="w-4 h-4 text-[#1677FF]" />
             {showPreview ? "Hide Preview" : "Preview Slide"}
@@ -156,7 +169,7 @@ export function AdminCarouselManager({
           <button
             type="button"
             onClick={addSlide}
-            className="inline-flex items-center gap-1.5 rounded-none border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] bg-white px-4 py-2 text-xs font-semibold hover:border-[#1677FF] transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add Slide
           </button>
@@ -164,15 +177,22 @@ export function AdminCarouselManager({
             type="button"
             onClick={handlePublish}
             disabled={saving}
-            className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
           >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {saving ? "Publishing..." : "Publish Carousel"}
           </button>
         </div>
       </div>
 
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
@@ -183,9 +203,9 @@ export function AdminCarouselManager({
           <div
             key={slide.id}
             onClick={() => setSelectedIndex(idx)}
-            className={`cursor-pointer rounded-none border p-4 transition-colors flex items-center justify-between gap-3 ${
+            className={`cursor-pointer rounded-xl border p-4 transition-colors flex items-center justify-between gap-3 ${
               selectedIndex === idx
-                ? "bg-[#07111F] text-white border-[#07111F]"
+                ? "bg-[#07111F] text-white border-[#07111F] shadow-sm"
                 : "bg-white text-[#171B23] border-[#E4EAF2] hover:border-[#1677FF]"
             }`}
           >
@@ -280,7 +300,7 @@ export function AdminCarouselManager({
 
       {/* Editor Form */}
       {activeSlide && (
-        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+        <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4EAF2] pb-3">
             <h3 className="font-bold text-base">
               Editing Slot #{selectedIndex + 1}

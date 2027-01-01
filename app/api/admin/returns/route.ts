@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 
@@ -61,7 +61,7 @@ export async function PATCH(request: Request) {
       },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "RETURN_STATUS_UPDATE",
       entityType: "ReturnRequest",

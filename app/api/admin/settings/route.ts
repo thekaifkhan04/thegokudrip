@@ -4,7 +4,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/services/default-catalog";
 import { razorpayProvider } from "@/lib/payments/razorpay";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { CRITICAL_SETTINGS_FIELDS, scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
 
@@ -95,7 +95,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"], request);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = (await request.json()) as Record<string, unknown>;
@@ -148,17 +148,22 @@ export async function PATCH(request: Request) {
       updated = existing ?? DEFAULT_SITE_SETTINGS;
     }
 
-    await recordAdminAudit({
-      admin,
-      action: "SETTINGS_UPDATE",
-      entityType: "SiteSettings",
-      entityId: "id" in updated && typeof updated.id === "string" ? updated.id : null,
-      summary: `Updated store settings (${Object.keys(updateData).join(", ") || "default"})`,
-      metadata: { fields: Object.keys(updateData) },
-      request,
-    });
+    const touchedFields = Object.keys(updateData);
+    const criticalTouched = touchedFields.filter((f) => CRITICAL_SETTINGS_FIELDS.has(f));
+    if (criticalTouched.length > 0) {
+      scheduleAdminAudit({
+        admin,
+        action: "SETTINGS_CRITICAL_UPDATE",
+        entityType: "SiteSettings",
+        entityId: "id" in updated && typeof updated.id === "string" ? updated.id : null,
+        summary: `Updated store configuration (${criticalTouched.join(", ")})`,
+        request,
+      });
+    }
 
     revalidateStorefront([
+      "/cart",
+      "/checkout",
       "/return-policy",
       "/refund-policy",
       "/cancellation-policy",

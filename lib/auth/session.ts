@@ -140,9 +140,8 @@ export async function requireCustomerSession(): Promise<CustomerTokenPayload> {
   return session;
 }
 
-export async function getAdminSession(): Promise<AdminTokenPayload | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE)?.value;
+export async function getAdminSession(request?: Request): Promise<AdminTokenPayload | null> {
+  const token = await readCookieValue(ADMIN_COOKIE, request);
   if (!token) return null;
   const decoded = await verifyAdminToken(token);
   if (!decoded) return null;
@@ -171,8 +170,9 @@ export async function getAdminSession(): Promise<AdminTokenPayload | null> {
 
 export async function requireAdminSession(
   allowedRoles: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"],
+  request?: Request,
 ): Promise<AdminTokenPayload> {
-  const session = await getAdminSession();
+  const session = await getAdminSession(request);
   if (!session) {
     throw new Error("UNAUTHORIZED");
   }

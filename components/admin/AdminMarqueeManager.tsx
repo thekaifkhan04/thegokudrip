@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from "lucide-react";
 import { AnnouncementMarquee } from "@/components/navigation/AnnouncementMarquee";
 
 interface AdminMarqueeManagerProps {
@@ -11,6 +11,7 @@ interface AdminMarqueeManagerProps {
   initialBgColor: string;
   initialTextColor: string;
   onReload: () => Promise<void>;
+  onSettingsSaved?: (settings: Record<string, unknown>) => void;
 }
 
 export function AdminMarqueeManager({
@@ -20,6 +21,7 @@ export function AdminMarqueeManager({
   initialBgColor,
   initialTextColor,
   onReload,
+  onSettingsSaved,
 }: AdminMarqueeManagerProps) {
   const [enabled, setEnabled] = useState(initialEnabled);
   const [items, setItems] = useState<string[]>(initialItems);
@@ -80,7 +82,11 @@ export function AdminMarqueeManager({
             ? "Marquee enabled and published to storefront."
             : "Marquee settings saved (currently disabled).",
         );
-        await onReload();
+        if (onSettingsSaved && data.settings) {
+          onSettingsSaved(data.settings);
+        } else {
+          await onReload();
+        }
       }
     } catch {
       setFeedback("Network error saving marquee settings.");
@@ -103,20 +109,27 @@ export function AdminMarqueeManager({
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white px-5 py-2.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
         >
+          {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {saving ? "Saving..." : "Save Marquee"}
         </button>
       </div>
 
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
 
       {/* Live Preview */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-5 space-y-3">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-bold uppercase tracking-wider text-[#7D8795]">
             Live Preview
@@ -154,7 +167,7 @@ export function AdminMarqueeManager({
       </div>
 
       {/* Add & Manage Announcements */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-5 text-xs">
         <div>
           <h3 className="font-bold text-base mb-1">Marquee Announcements ({items.length})</h3>
           <p className="text-[#7D8795]">
@@ -179,7 +192,7 @@ export function AdminMarqueeManager({
           <button
             type="button"
             onClick={handleAddItem}
-            className="rounded-none bg-[#07111F] hover:bg-[#1677FF] text-white h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="rounded-lg bg-[#07111F] hover:bg-[#1677FF] text-white h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add Announcement
           </button>

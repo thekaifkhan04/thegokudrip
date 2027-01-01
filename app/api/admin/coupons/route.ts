@@ -2,21 +2,45 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { couponSchema } from "@/lib/validations/schemas";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
 
 const couponPatchSchema = couponSchema.partial().extend({
   id: z.string().min(1),
 });
 
-export async function GET() {
+const COUPON_SELECT = {
+  id: true,
+  code: true,
+  description: true,
+  discountType: true,
+  discountValue: true,
+  minCartValue: true,
+  maxDiscountAmount: true,
+  usageLimit: true,
+  usedCount: true,
+  expiresAt: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+export async function GET(request?: Request) {
   try {
-    await requireAdminSession();
+    await requireAdminSession(undefined, request);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
-    const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
-    return NextResponse.json({ ok: true, coupons });
+
+    const coupons = await prisma.coupon.findMany({
+      orderBy: { createdAt: "desc" },
+      select: COUPON_SELECT,
+    });
+    return NextResponse.json(
+      { ok: true, coupons },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     return handleAdminError(err);
   }
@@ -24,14 +48,28 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"], request);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
     const parsed = couponSchema.safeParse(body);
-    if (!parsed.success) return apiError(parsed.error.issues[0]?.message || "Invalid coupon", 400);
+    if (!parsed.success) {
+      return apiError(parsed.error.issues[0]?.message || "Invalid coupon details", 400);
+    }
 
     const data = parsed.data;
+    if (data.discountType === "PERCENTAGE" && data.discountValue > 100) {
+      return apiError("Percentage discount cannot exceed 100%.", 400);
+    }
+
+    const existing = await prisma.coupon.findUnique({
+      where: { code: data.code },
+      select: { id: true },
+    });
+    if (existing) {
+      return apiError(`A coupon with code "${data.code}" already exists.`, 409);
+    }
+
     const coupon = await prisma.coupon.create({
       data: {
         code: data.code,
@@ -46,17 +84,19 @@ export async function POST(request: Request) {
         applicableProductIds: data.applicableProductIds,
         isActive: data.isActive,
       },
+      select: COUPON_SELECT,
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "COUPON_CREATE",
       entityType: "Coupon",
       entityId: coupon.id,
-      summary: `Created coupon ${coupon.code}`,
+      summary: `Created coupon ${coupon.code} (${coupon.discountType} ${coupon.discountValue})`,
       request,
     });
 
+    revalidateStorefront(["/cart", "/checkout"]);
     return NextResponse.json({ ok: true, coupon }, { status: 201 });
   } catch (err) {
     return handleAdminError(err);
@@ -65,27 +105,46 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"], request);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
     const parsed = couponPatchSchema.safeParse(body);
     if (!parsed.success || !isValidObjectId(parsed.data.id)) {
-      return apiError("Valid coupon id and fields are required.", 400);
+      return apiError(
+        parsed.error?.issues[0]?.message || "Valid coupon id and fields are required.",
+        400,
+      );
     }
 
-    const { id, expiresAt, ...rest } = parsed.data;
+    const { id, expiresAt, description, ...rest } = parsed.data;
+    if (rest.discountType === "PERCENTAGE" && rest.discountValue !== undefined && rest.discountValue > 100) {
+      return apiError("Percentage discount cannot exceed 100%.", 400);
+    }
+
+    if (rest.code) {
+      const conflict = await prisma.coupon.findFirst({
+        where: { code: rest.code, NOT: { id } },
+        select: { id: true },
+      });
+      if (conflict) {
+        return apiError(`Another coupon already uses code "${rest.code}".`, 409);
+      }
+    }
+
     const coupon = await prisma.coupon.update({
       where: { id },
       data: {
         ...rest,
+        ...(description !== undefined ? { description: description || null } : {}),
         ...(expiresAt !== undefined
           ? { expiresAt: expiresAt ? new Date(expiresAt) : null }
           : {}),
       },
+      select: COUPON_SELECT,
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "COUPON_UPDATE",
       entityType: "Coupon",
@@ -94,6 +153,7 @@ export async function PATCH(request: Request) {
       request,
     });
 
+    revalidateStorefront(["/cart", "/checkout"]);
     return NextResponse.json({ ok: true, coupon });
   } catch (err) {
     return handleAdminError(err);
@@ -102,22 +162,28 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"], request);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
+
     const id = new URL(request.url).searchParams.get("id");
     if (!id || !isValidObjectId(id)) return apiError("Valid coupon id is required.", 400);
-    await prisma.coupon.delete({ where: { id } });
 
-    await recordAdminAudit({
+    const deleted = await prisma.coupon.delete({
+      where: { id },
+      select: { id: true, code: true },
+    });
+
+    scheduleAdminAudit({
       admin,
       action: "COUPON_DELETE",
       entityType: "Coupon",
       entityId: id,
-      summary: `Deleted coupon ${id}`,
+      summary: `Deleted coupon ${deleted.code}`,
       request,
     });
 
-    return NextResponse.json({ ok: true });
+    revalidateStorefront(["/cart", "/checkout"]);
+    return NextResponse.json({ ok: true, id: deleted.id });
   } catch (err) {
     return handleAdminError(err);
   }

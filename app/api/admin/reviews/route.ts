@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -33,7 +33,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -45,16 +45,6 @@ export async function PATCH(request: Request) {
     const review = await prisma.review.update({
       where: { id: parsed.data.id },
       data: { isApproved: parsed.data.isApproved },
-    });
-
-    await recordAdminAudit({
-      admin,
-      action: "REVIEW_MODERATION",
-      entityType: "Review",
-      entityId: review.id,
-      summary: `${review.isApproved ? "Approved" : "Hidden"} review by ${review.customerName}`,
-      metadata: { productId: review.productId, isApproved: review.isApproved },
-      request,
     });
 
     revalidateStorefront();
@@ -74,7 +64,7 @@ export async function DELETE(request: Request) {
 
     await prisma.review.delete({ where: { id } });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "REVIEW_DELETE",
       entityType: "Review",
