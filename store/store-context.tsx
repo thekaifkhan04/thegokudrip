@@ -113,15 +113,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setHydrated(true);
     });
 
-    // Fetch DB-persisted wishlist for logged-in or cookie guest
-    fetch("/api/wishlist")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.ok && Array.isArray(data.productIds) && data.productIds.length > 0) {
-          setWishlistIds((prev) => Array.from(new Set([...prev, ...data.productIds])));
-        }
-      })
-      .catch(() => {});
+    // Fetch DB-persisted wishlist only once per session on storefront pages (skip /admin and /checkout)
+    const curPath = typeof window !== "undefined" ? window.location.pathname : "";
+    const skipWishlist =
+      curPath.startsWith("/admin") ||
+      curPath.startsWith("/checkout") ||
+      (typeof window !== "undefined" && window.sessionStorage.getItem("tgd_wishlist_synced") === "1");
+
+    if (!skipWishlist) {
+      fetch("/api/wishlist")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem("tgd_wishlist_synced", "1");
+          }
+          if (active && data?.ok && Array.isArray(data.productIds) && data.productIds.length > 0) {
+            setWishlistIds((prev) => Array.from(new Set([...prev, ...data.productIds])));
+          }
+        })
+        .catch(() => {});
+    }
 
     // Reconcile any interrupted checkout (e.g. browser closed during Razorpay UPI/3DS)
     try {

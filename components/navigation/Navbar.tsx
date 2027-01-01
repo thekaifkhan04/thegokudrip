@@ -72,7 +72,7 @@ export function Navbar({ settings, categories, collections }: NavProps) {
       active = false;
       window.removeEventListener("tgd:auth-changed", checkAuth);
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);

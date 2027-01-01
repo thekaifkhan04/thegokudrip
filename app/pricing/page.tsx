@@ -5,7 +5,7 @@ import Image from "next/image";
 import { queryShopProducts } from "@/lib/services/storefront";
 import { formatINR } from "@/lib/utils/format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Catalog & INR Pricing",

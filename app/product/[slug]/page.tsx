@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
 import React from "react";
 import { notFound } from "next/navigation";
-import { getProductBySlug, getPublicSiteSettings } from "@/lib/services/storefront";
+import { getProductBySlug, getPublicSiteSettings, queryShopProducts } from "@/lib/services/storefront";
 import { ProductDetailClient } from "@/components/products/ProductDetailClient";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  try {
+    const { products } = await queryShopProducts({ limit: 48 });
+    return products.map((p) => ({ slug: p.slug }));
+  } catch {
+    return [];
+  }
+}
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://thegokudrip.com";
 

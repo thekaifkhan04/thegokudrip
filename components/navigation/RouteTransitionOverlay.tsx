@@ -44,14 +44,14 @@ export function RouteTransitionOverlay() {
           aria-hidden="true"
           initial={{ opacity: 1 }}
           animate={{ opacity: 0 }}
-          transition={{ duration: 0.45, delay: 0.14, ease: "easeInOut" }}
+          transition={{ duration: 0.24, delay: 0.03, ease: "easeInOut" }}
           onAnimationComplete={() => setActiveLabel(null)}
           className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center bg-[#07111F]/72 backdrop-blur-xl px-6"
         >
           <motion.span
             initial={{ scale: 1, opacity: 1 }}
-            animate={{ scale: 2.6, opacity: 0 }}
-            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            animate={{ scale: 2.2, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-[0.06em] text-white text-center will-change-transform"
           >
             {activeLabel}

@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowUpRight,
   Boxes,
   CheckCircle2,
   Clock,
@@ -15,7 +14,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { formatDateIN, formatINR } from "@/lib/utils/format";
+import { formatINR } from "@/lib/utils/format";
 
 export interface OverviewPoint {
   key: string;
@@ -53,17 +52,6 @@ export interface OverviewData {
     stock: number;
     product: { id: string; name: string; slug: string };
   }[];
-  recentOrders: {
-    id: string;
-    orderNumber: string;
-    guestName: string;
-    guestEmail: string;
-    totalAmount: number;
-    paymentMethod: string;
-    paymentStatus: string;
-    fulfillmentStatus: string;
-    createdAt: string;
-  }[];
   salesAnalytics?: {
     daily: OverviewPoint[];
     weekly: OverviewPoint[];
@@ -75,34 +63,11 @@ export interface OverviewData {
 type RangeKey = "daily" | "weekly" | "monthly";
 type ChartMetric = "revenue" | "orders";
 
-const PAYMENT_BADGE_MAP: Record<string, string> = {
-  CAPTURED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  AUTHORIZED: "bg-sky-50 text-sky-700 border-sky-200",
-  PENDING: "bg-amber-50 text-amber-800 border-amber-200",
-  FAILED: "bg-red-50 text-red-700 border-red-200",
-  REFUNDED: "bg-slate-100 text-slate-700 border-slate-200",
-  PARTIALLY_REFUNDED: "bg-slate-100 text-slate-700 border-slate-200",
-};
-
-const FULFILLMENT_BADGE_MAP: Record<string, string> = {
-  DELIVERED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  SHIPPED: "bg-blue-50 text-[#1677FF] border-blue-200",
-  OUT_FOR_DELIVERY: "bg-blue-50 text-[#1677FF] border-blue-200",
-  PROCESSING: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  CONFIRMED: "bg-[#07111F] text-white border-[#07111F]",
-  PENDING: "bg-amber-50 text-amber-800 border-amber-200",
-  CANCELLED: "bg-red-50 text-red-700 border-red-200",
-  RETURN_REQUESTED: "bg-orange-50 text-orange-700 border-orange-200",
-  RETURNED: "bg-slate-100 text-slate-700 border-slate-200",
-};
-
 export function AdminOverviewView({
   overview,
-  onViewOrder,
   onNavigateTab,
 }: {
   overview: OverviewData;
-  onViewOrder: (orderId: string) => void;
   onNavigateTab: (tab: "orders" | "products" | "inbox") => void;
 }) {
   const [range, setRange] = useState<RangeKey>("daily");
@@ -127,16 +92,11 @@ export function AdminOverviewView({
   const periodStats = useMemo(() => {
     const revenue = series.reduce((sum, p) => sum + p.revenue, 0);
     const orders = series.reduce((sum, p) => sum + p.orders, 0);
-    const peak = series.reduce<OverviewPoint | null>(
-      (best, cur) => (!best || cur[metric] > best[metric] ? cur : best),
-      null,
-    );
-    return { revenue, orders, peak };
-  }, [series, metric]);
+    return { revenue, orders };
+  }, [series]);
 
   const maxVal = useMemo(() => {
-    const m = Math.max(...series.map((p) => (metric === "revenue" ? p.revenue : p.orders)), 1);
-    return m;
+    return Math.max(...series.map((p) => (metric === "revenue" ? p.revenue : p.orders)), 1);
   }, [series, metric]);
 
   const { metrics } = overview;
@@ -204,7 +164,6 @@ export function AdminOverviewView({
     metrics.averageOrderValue ??
     (paidOrdersCount > 0 ? Math.round(metrics.totalRevenue / paidOrdersCount) : 0);
 
-  // SVG chart coordinate math
   const svgW = 680;
   const svgH = 210;
   const padX = 18;
@@ -309,7 +268,6 @@ export function AdminOverviewView({
             </div>
           </div>
 
-          {/* Interactive Readout + Summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl bg-[#F5F8FC] border border-[#E4EAF2] p-3.5 text-xs">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7D8795]">
@@ -343,7 +301,6 @@ export function AdminOverviewView({
             </div>
           </div>
 
-          {/* Lightweight Interactive SVG Chart */}
           <div className="relative w-full">
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
@@ -358,7 +315,6 @@ export function AdminOverviewView({
                 </linearGradient>
               </defs>
 
-              {/* Horizontal guide lines */}
               {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                 const y = padTop + plotH * (1 - t);
                 return (
@@ -375,7 +331,6 @@ export function AdminOverviewView({
                 );
               })}
 
-              {/* Subtle bar background per bucket */}
               {points.map((p, idx) => {
                 const barW = Math.min(22, Math.max(8, plotW / Math.max(points.length * 1.8, 1)));
                 const barH = Math.max(2, padTop + plotH - p.y);
@@ -405,7 +360,6 @@ export function AdminOverviewView({
                 />
               )}
 
-              {/* Data points & X-axis labels */}
               {points.map((p, idx) => {
                 const isSelected = idx === activeIndex;
                 const showLabel =
@@ -449,7 +403,7 @@ export function AdminOverviewView({
           </div>
         </div>
 
-        {/* D. Business Overview */}
+        {/* B. Business Overview */}
         <div className="lg:col-span-4 rounded-xl bg-white border border-[#E4EAF2] p-5 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
           <div>
             <h2 className="font-bold text-base text-[#07111F]">Business Overview</h2>
@@ -477,7 +431,6 @@ export function AdminOverviewView({
             </div>
           </div>
 
-          {/* Status Distribution Bars */}
           <div className="space-y-2.5 text-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7D8795]">
               Order Status Distribution
@@ -510,7 +463,6 @@ export function AdminOverviewView({
             })}
           </div>
 
-          {/* Attention Pills */}
           <div className="pt-2 border-t border-[#E4EAF2] grid grid-cols-2 gap-2.5 text-xs">
             <button
               type="button"
@@ -536,164 +488,80 @@ export function AdminOverviewView({
         </div>
       </div>
 
-      {/* Row 3: Recent Orders Table + Inventory Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* B. Recent Orders */}
-        <div className="lg:col-span-8 rounded-xl bg-white border border-[#E4EAF2] overflow-hidden shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
-          <div className="px-5 sm:px-6 py-4 border-b border-[#E4EAF2] flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-bold text-base text-[#07111F]">Recent Orders</h2>
-              <p className="text-xs text-[#7D8795]">
-                Latest verified orders from MongoDB ({overview.recentOrders.length})
-              </p>
+      {/* Row 3: Inventory Overview (clean full-width layout, no Recent Orders table) */}
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-5 sm:p-6 shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-base text-[#07111F] flex items-center gap-2">
+                  <Boxes className="w-4 h-4 text-[#1677FF]" /> Inventory Overview
+                </h2>
+                <p className="text-xs text-[#7D8795] mt-0.5">
+                  Live variant stock health across active SKUs
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab("products")}
+                className="text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
+              >
+                Manage Catalog
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("orders")}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
-            >
-              All Orders <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F5F8FC] text-[#7D8795] uppercase font-semibold border-b border-[#E4EAF2]">
-                <tr>
-                  <th className="px-4 py-3">Order ID</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Payment</th>
-                  <th className="px-4 py-3">Fulfilment</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E4EAF2]">
-                {overview.recentOrders.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-[#7D8795]">
-                      No orders placed yet.
-                    </td>
-                  </tr>
-                ) : (
-                  overview.recentOrders.map((order) => (
-                    <tr key={order.id} className="hover:bg-[#F5F8FC]/70 transition-colors">
-                      <td className="px-4 py-3 font-bold text-[#07111F] whitespace-nowrap">
-                        {order.orderNumber}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-[#171B23]">{order.guestName}</p>
-                        <p className="text-[11px] text-[#7D8795]">{order.guestEmail}</p>
-                      </td>
-                      <td className="px-4 py-3 font-bold tabular-nums whitespace-nowrap">
-                        {formatINR(order.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                            PAYMENT_BADGE_MAP[order.paymentStatus] || "bg-slate-50 text-slate-700 border-slate-200"
-                          }`}
-                        >
-                          {order.paymentStatus}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                            FULFILLMENT_BADGE_MAP[order.fulfillmentStatus] ||
-                            "bg-slate-100 text-slate-700 border-slate-200"
-                          }`}
-                        >
-                          {order.fulfillmentStatus.replace(/_/g, " ")}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-[#7D8795] whitespace-nowrap">
-                        {formatDateIN(order.createdAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onViewOrder(order.id)}
-                          className="rounded-lg border border-[#E4EAF2] bg-white hover:border-[#1677FF] hover:text-[#1677FF] px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          View Order
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+              <div className="rounded-xl bg-red-50/70 border border-red-200/70 p-3">
+                <p className="font-bold text-lg text-red-700 tabular-nums">
+                  {inventory.outOfStockCount}
+                </p>
+                <p className="text-[10px] font-semibold uppercase text-red-600 mt-0.5">
+                  Out of Stock
+                </p>
+              </div>
+              <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 p-3">
+                <p className="font-bold text-lg text-amber-800 tabular-nums">
+                  {inventory.lowStockCount}
+                </p>
+                <p className="text-[10px] font-semibold uppercase text-amber-700 mt-0.5">
+                  Low (≤ 5)
+                </p>
+              </div>
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3">
+                <p className="font-bold text-lg text-emerald-700 tabular-nums">
+                  {inventory.healthyStockCount}
+                </p>
+                <p className="text-[10px] font-semibold uppercase text-emerald-700 mt-0.5">
+                  Healthy
+                </p>
+              </div>
+            </div>
 
-        {/* C. Inventory Overview */}
-        <div className="lg:col-span-4 rounded-xl bg-white border border-[#E4EAF2] p-5 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(7,17,31,0.03)]">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-bold text-base text-[#07111F] flex items-center gap-2">
-                <Boxes className="w-4 h-4 text-[#1677FF]" /> Inventory Overview
-              </h2>
-              <p className="text-xs text-[#7D8795] mt-0.5">
-                Live variant stock across active SKUs
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("products")}
-              className="text-xs font-semibold text-[#1677FF] hover:underline cursor-pointer"
-            >
-              Manage
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
-            <div className="rounded-xl bg-red-50/70 border border-red-200/70 p-3">
-              <p className="font-bold text-lg text-red-700 tabular-nums">
-                {inventory.outOfStockCount}
-              </p>
-              <p className="text-[10px] font-semibold uppercase text-red-600 mt-0.5">Out of Stock</p>
-            </div>
-            <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 p-3">
-              <p className="font-bold text-lg text-amber-800 tabular-nums">
-                {inventory.lowStockCount}
-              </p>
-              <p className="text-[10px] font-semibold uppercase text-amber-700 mt-0.5">Low (≤ 5)</p>
-            </div>
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3">
-              <p className="font-bold text-lg text-emerald-700 tabular-nums">
-                {inventory.healthyStockCount}
-              </p>
-              <p className="text-[10px] font-semibold uppercase text-emerald-700 mt-0.5">Healthy</p>
+            <div className="h-2.5 w-full rounded-full bg-[#F0F4FA] overflow-hidden flex">
+              {inventory.healthyStockCount > 0 && (
+                <div
+                  className="bg-emerald-500 h-full"
+                  style={{ width: `${(inventory.healthyStockCount / invTotal) * 100}%` }}
+                />
+              )}
+              {inventory.lowStockCount > 0 && (
+                <div
+                  className="bg-amber-400 h-full"
+                  style={{ width: `${(inventory.lowStockCount / invTotal) * 100}%` }}
+                />
+              )}
+              {inventory.outOfStockCount > 0 && (
+                <div
+                  className="bg-red-500 h-full"
+                  style={{ width: `${(inventory.outOfStockCount / invTotal) * 100}%` }}
+                />
+              )}
             </div>
           </div>
 
-          {/* Stock Health Bar */}
-          <div className="h-2 w-full rounded-full bg-[#F0F4FA] overflow-hidden flex">
-            {inventory.healthyStockCount > 0 && (
-              <div
-                className="bg-emerald-500 h-full"
-                style={{ width: `${(inventory.healthyStockCount / invTotal) * 100}%` }}
-              />
-            )}
-            {inventory.lowStockCount > 0 && (
-              <div
-                className="bg-amber-400 h-full"
-                style={{ width: `${(inventory.lowStockCount / invTotal) * 100}%` }}
-              />
-            )}
-            {inventory.outOfStockCount > 0 && (
-              <div
-                className="bg-red-500 h-full"
-                style={{ width: `${(inventory.outOfStockCount / invTotal) * 100}%` }}
-              />
-            )}
-          </div>
-
-          <div className="space-y-2.5 text-xs">
+          <div className="lg:col-span-7 space-y-2.5 text-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7D8795]">
-              Stock Alerts
+              Low &amp; Out-of-Stock Alerts
             </p>
             {overview.lowStockVariants.length === 0 ? (
               <div className="rounded-xl bg-[#F5F8FC] border border-[#E4EAF2] p-4 flex items-center gap-2.5 text-[#171B23]">
@@ -701,11 +569,11 @@ export function AdminOverviewView({
                 <span>All active variants have healthy inventory (&gt; 5 units).</span>
               </div>
             ) : (
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-1">
                 {overview.lowStockVariants.map((v) => (
                   <div
                     key={v.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E4EAF2] bg-[#F5F8FC]/60 px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E4EAF2] bg-[#F5F8FC]/60 px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-[#07111F] truncate">{v.product.name}</p>

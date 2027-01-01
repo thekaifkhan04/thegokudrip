@@ -9,7 +9,7 @@ import {
   ShopByCategorySection,
 } from "@/components/home/HomepageSections";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function HomePage() {
   const data = await getHomepageData();

@@ -52,44 +52,24 @@ test("GET /api/admin/overview omits readiness checklist and returns salesAnalyti
     });
 
     const now = new Date();
-    let orderCall = 0;
-    (prisma.order as unknown as Record<string, unknown>).findMany = async () => {
-      orderCall += 1;
-      if (orderCall === 1) {
-        return [
-          {
-            id: "65f000000000000000000911",
-            totalAmount: 1499,
-            paymentMethod: "RAZORPAY",
-            paymentStatus: "CAPTURED",
-            fulfillmentStatus: "DELIVERED",
-            createdAt: now,
-          },
-          {
-            id: "65f000000000000000000912",
-            totalAmount: 799,
-            paymentMethod: "COD",
-            paymentStatus: "PENDING",
-            fulfillmentStatus: "CONFIRMED",
-            createdAt: now,
-          },
-        ];
-      }
-      return [
-        {
-          id: "65f000000000000000000911",
-          orderNumber: "TGD-UNIT-1",
-          guestName: "Test Buyer",
-          guestEmail: "buyer@example.com",
-          totalAmount: 1499,
-          paymentMethod: "RAZORPAY",
-          paymentStatus: "CAPTURED",
-          fulfillmentStatus: "DELIVERED",
-          createdAt: now,
-          items: [{ id: "it1", productName: "Goku Tee", size: "L", quantity: 1 }],
-        },
-      ];
-    };
+    (prisma.order as unknown as Record<string, unknown>).findMany = async () => [
+      {
+        id: "65f000000000000000000911",
+        totalAmount: 1499,
+        paymentMethod: "RAZORPAY",
+        paymentStatus: "CAPTURED",
+        fulfillmentStatus: "DELIVERED",
+        createdAt: now,
+      },
+      {
+        id: "65f000000000000000000912",
+        totalAmount: 799,
+        paymentMethod: "COD",
+        paymentStatus: "PENDING",
+        fulfillmentStatus: "CONFIRMED",
+        createdAt: now,
+      },
+    ];
 
     (prisma.user as unknown as Record<string, unknown>).count = async () => 5;
     (prisma.product as unknown as Record<string, unknown>).count = async () => 9;

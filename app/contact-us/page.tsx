@@ -3,7 +3,7 @@ import React from "react";
 import { getPublicSiteSettings } from "@/lib/services/storefront";
 import { ContactClient } from "@/components/forms/ContactClient";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Contact Us",
