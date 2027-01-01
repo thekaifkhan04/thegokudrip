@@ -19,7 +19,7 @@ export async function GET() {
     }
   }
 
-  const rzpConfig = await razorpayProvider.getConfig();
+  const rzpDiagnostics = await razorpayProvider.getHealthDiagnostics();
 
   return NextResponse.json(
     {
@@ -27,8 +27,13 @@ export async function GET() {
       database: isDatabaseConfigured() ? (dbConnected ? "connected" : "error") : "not_configured",
       oauth: getConfiguredOAuthProviders(),
       razorpay: {
-        enabled: rzpConfig.enabled,
-        mode: rzpConfig.mode,
+        enabled: rzpDiagnostics.enabled,
+        mode: rzpDiagnostics.mode,
+        source: rzpDiagnostics.source,
+        keyType: rzpDiagnostics.keyType,
+        keyModeMatch: rzpDiagnostics.keyModeMatch,
+        hasSecret: rzpDiagnostics.hasSecret,
+        webhookConfigured: rzpDiagnostics.webhookConfigured,
       },
       emailConfigured: isEmailConfigured(),
       shippingProvider: shiprocketProvider.isConfigured() ? "shiprocket" : "manual",

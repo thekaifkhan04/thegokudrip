@@ -1013,3 +1013,275 @@ test("Complete Razorpay checkout lifecycle covers all 18 reliability & security 
     }
   }
 });
+
+test("Screenshot INR 1 coupon scenario, 401 auth stock release, same-mode recovery, and live guard", async () => {
+  const prevEnv = {
+    DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_SECRET: process.env.AUTH_SECRET,
+    RAZORPAY_ENABLED: process.env.RAZORPAY_ENABLED,
+    RAZORPAY_MODE: process.env.RAZORPAY_MODE,
+    RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
+    RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
+  };
+
+  process.env.DATABASE_URL = "mongodb://localhost:27017/tgd-test";
+  process.env.AUTH_SECRET = "tgd_test_auth_secret_32_characters_minimum";
+  process.env.RAZORPAY_ENABLED = "true";
+  process.env.RAZORPAY_MODE = "test";
+  process.env.RAZORPAY_KEY_ID = TEST_KEY_ID;
+  process.env.RAZORPAY_KEY_SECRET = TEST_KEY_SECRET;
+  process.env.RAZORPAY_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
+
+  const store = createInMemoryStore();
+  const mikasaProdId = "65f000000000000000000199";
+  const mikasaVarId = "65f000000000000000000288";
+  store.variants.set(mikasaVarId, {
+    id: mikasaVarId,
+    productId: mikasaProdId,
+    size: "M",
+    color: "Crimson",
+    sku: "TGD-MIKASA-M",
+    stock: 20,
+    priceOverride: null,
+    isActive: true,
+    product: {
+      id: mikasaProdId,
+      name: "Mikasa Crimson Division Oversized Tee",
+      slug: "mikasa-crimson-division-tee",
+      price: 799,
+      categoryId: CAT_ID,
+      isActive: true,
+      images: [{ url: "/images/products/goku-ronin-tee.webp", isPrimary: true, sortOrder: 0 }],
+    },
+  });
+  store.coupons.set("FREE", {
+    code: "FREE",
+    isActive: true,
+    discountType: "FIXED",
+    discountValue: 798,
+    minCartValue: 499,
+    maxDiscountAmount: null,
+    usageLimit: null,
+    usedCount: 0,
+    expiresAt: null,
+    applicableCategoryIds: [],
+    applicableProductIds: [],
+  });
+  store.coupons.set("FREEZERO", {
+    code: "FREEZERO",
+    isActive: true,
+    discountType: "FIXED",
+    discountValue: 799,
+    minCartValue: 0,
+    maxDiscountAmount: null,
+    usageLimit: null,
+    usedCount: 0,
+    expiresAt: null,
+    applicableCategoryIds: [],
+    applicableProductIds: [],
+  });
+  store.cartItems.set(CART_ID, [
+    { id: "ci-mikasa", cartId: CART_ID, variantId: mikasaVarId, quantity: 1 },
+  ]);
+
+  const gatewayPayments = new Map<string, Array<Record<string, unknown>>>();
+  const restore = installMocks(store, gatewayPayments);
+
+  try {
+    const customerJwt = await signCustomerToken({
+      sub: USER_ID,
+      email: "kakarot@example.com",
+      name: "Kakarot Test",
+    });
+
+    // 1. Sub-INR-1 payable total (INR 0) rejected cleanly before reserving stock
+    const zeroRes = await createOrderPost(
+      new Request("http://localhost:3000/api/checkout/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Checkout-Attempt-Id": "att_zero_1" },
+        body: JSON.stringify({
+          address: makeOrderAddress(),
+          paymentMethod: "RAZORPAY",
+          couponCode: "FREEZERO",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(zeroRes.status, 400);
+    const zeroJson = (await zeroRes.json()) as { details?: { diagnosticCode?: string; attemptId?: string } };
+    assert.equal(zeroJson.details?.diagnosticCode, "RAZORPAY_INVALID_AMOUNT");
+    assert.equal(zeroJson.details?.attemptId, "att_zero_1");
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 20);
+
+    // 2. Quote for Rs 799 + FREE (-Rs 798) = Rs 1
+    const quoteRes = await quotePost(
+      new Request("http://localhost:3000/api/checkout/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          couponCode: "FREE",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(quoteRes.status, 200);
+    const quoteJson = (await quoteRes.json()) as {
+      quote: { subtotal: number; discountAmount: number; shippingCharge: number; totalAmount: number };
+    };
+    assert.equal(quoteJson.quote.subtotal, 799);
+    assert.equal(quoteJson.quote.discountAmount, 798);
+    assert.equal(quoteJson.quote.shippingCharge, 0);
+    assert.equal(quoteJson.quote.totalAmount, 1);
+
+    // 3. Exact screenshot scenario: INR 1 -> 100 paise order created, verified, captured, cart cleared
+    const oneReRes = await createOrderPost(
+      new Request("http://localhost:3000/api/checkout/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "chk_one_rupee",
+          "X-Checkout-Attempt-Id": "att_one_rupee",
+          Cookie: `tgd_customer_session=${customerJwt}`,
+        },
+        body: JSON.stringify({
+          address: makeOrderAddress(),
+          paymentMethod: "RAZORPAY",
+          couponCode: "FREE",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(oneReRes.status, 201);
+    const oneReJson = (await oneReRes.json()) as {
+      attemptId: string;
+      order: MockOrderRow & { totalAmount: number; discountAmount: number };
+      razorpay: { providerOrderId: string; amountInPaise: number; currency: string; publicKeyId: string };
+      orderAccessToken: string;
+    };
+    assert.equal(oneReJson.attemptId, "att_one_rupee");
+    assert.equal(oneReJson.order.totalAmount, 1);
+    assert.equal(oneReJson.order.discountAmount, 798);
+    assert.equal(oneReJson.razorpay.amountInPaise, 100);
+    assert.equal(oneReJson.razorpay.currency, "INR");
+    assert.equal(oneReJson.razorpay.publicKeyId, TEST_KEY_ID);
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 19);
+
+    // Client failure logging does not corrupt pending order
+    const diagLogRes = await statusPost(
+      new Request("http://localhost:3000/api/checkout/orders/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber: oneReJson.order.orderNumber,
+          token: oneReJson.orderAccessToken,
+          action: "LOG_GATEWAY_CLIENT_FAILURE",
+          attemptId: "att_one_rupee",
+          diagnosticCode: "SDK_LOAD_FAILED",
+          stage: "sdk_load",
+          reason: "Simulated transient network glitch",
+        }),
+      }),
+    );
+    assert.equal(diagLogRes.status, 200);
+
+    // Complete verification for the 100 paise order
+    const payId = "pay_OneRupee_001";
+    gatewayPayments.set(oneReJson.razorpay.providerOrderId, [
+      {
+        id: payId,
+        order_id: oneReJson.razorpay.providerOrderId,
+        status: "captured",
+        captured: true,
+        amount: 100,
+        currency: "INR",
+        method: "upi",
+      },
+    ]);
+    const verifyRes = await verifyPost(
+      new Request("http://localhost:3000/api/payments/razorpay/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: oneReJson.order.id,
+          razorpay_order_id: oneReJson.razorpay.providerOrderId,
+          razorpay_payment_id: payId,
+          razorpay_signature: signRzpPayment(oneReJson.razorpay.providerOrderId, payId),
+        }),
+      }),
+    );
+    assert.equal(verifyRes.status, 200);
+    assert.equal(store.orders.get(oneReJson.order.id)!.paymentStatus, "CAPTURED");
+    assert.equal(store.cartItems.get(CART_ID)!.length, 0);
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 19);
+
+    // 4. Primary ENV 401 recovered via same-mode DB fallback in test mode
+    const baseFetch = globalThis.fetch;
+    process.env.RAZORPAY_KEY_ID = "rzp_test_BAD_ENV_KEY";
+    process.env.RAZORPAY_KEY_SECRET = "bad_env_secret";
+    const expectedDbAuth = `Basic ${Buffer.from(`${TEST_KEY_ID}:${TEST_KEY_SECRET}`).toString("base64")}`;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://api.razorpay.com/v1/orders" && init?.method === "POST") {
+        const auth = (init.headers as Record<string, string>)?.Authorization;
+        if (auth !== expectedDbAuth) {
+          return new Response(
+            JSON.stringify({ error: { code: "BAD_REQUEST_ERROR", description: "Authentication failed" } }),
+            { status: 401, headers: { "Content-Type": "application/json" } },
+          );
+        }
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+
+    const recoveredRes = await createOrderPost(
+      new Request("http://localhost:3000/api/checkout/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Checkout-Attempt-Id": "att_recover_test" },
+        body: JSON.stringify({
+          address: makeOrderAddress(),
+          paymentMethod: "RAZORPAY",
+          couponCode: "FREE",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(recoveredRes.status, 201);
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 18);
+
+    // 5. Live ENV 401 must NEVER silently downgrade to DB test config and must release stock & coupon
+    process.env.RAZORPAY_MODE = "live";
+    process.env.RAZORPAY_KEY_ID = "rzp_live_BAD_ENV_KEY";
+    process.env.RAZORPAY_KEY_SECRET = "bad_live_secret";
+    const freeUsedBefore = store.coupons.get("FREE")!.usedCount;
+    const liveFailRes = await createOrderPost(
+      new Request("http://localhost:3000/api/checkout/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Checkout-Attempt-Id": "att_live_401" },
+        body: JSON.stringify({
+          address: makeOrderAddress(),
+          paymentMethod: "RAZORPAY",
+          couponCode: "FREE",
+          items: [{ productId: mikasaProdId, variantId: mikasaVarId, quantity: 1 }],
+        }),
+      }),
+    );
+    assert.equal(liveFailRes.status, 502);
+    const liveFailJson = (await liveFailRes.json()) as {
+      error: string;
+      details?: { attemptId?: string; diagnosticCode?: string; releasedStock?: boolean };
+    };
+    assert.match(liveFailJson.error, /Payment gateway could not be initialized/);
+    assert.equal(liveFailJson.details?.attemptId, "att_live_401");
+    assert.equal(liveFailJson.details?.diagnosticCode, "RAZORPAY_AUTH_FAILED");
+    assert.equal(liveFailJson.details?.releasedStock, true);
+    assert.equal(store.variants.get(mikasaVarId)!.stock, 18);
+    assert.equal(store.coupons.get("FREE")!.usedCount, freeUsedBefore);
+  } finally {
+    restore();
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
+import { resolvePublicRazorpayStatus } from "@/lib/payments/razorpay";
 import {
   DEFAULT_CAROUSEL_SLIDES,
   isSlideScheduledActive,
@@ -180,27 +181,8 @@ type RawSiteSettingsInput = Partial<
   carouselSlides?: unknown;
 };
 
-function cleanEnv(val: string | undefined | null): string {
-  return (val || "").trim().replace(/^["']|["']$/g, "").trim();
-}
-
 function toPublicSettings(raw: RawSiteSettingsInput | null): PublicSiteSettings {
-  const envEnabled = cleanEnv(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
-  const envMode = cleanEnv(process.env.RAZORPAY_MODE).toLowerCase() === "live" ? "live" : "test";
-  const envKeyId = cleanEnv(process.env.RAZORPAY_KEY_ID);
-  const envKeySecret = cleanEnv(process.env.RAZORPAY_KEY_SECRET);
-  const envReady =
-    envEnabled &&
-    Boolean(envKeySecret) &&
-    (envMode === "live" ? envKeyId.startsWith("rzp_live_") : Boolean(envKeyId));
-
-  const dbMode = cleanEnv(raw?.razorpayMode).toLowerCase() === "live" ? "live" : "test";
-  const dbKeyId = cleanEnv(raw?.razorpayKeyId) || envKeyId;
-  const dbKeySecret = cleanEnv(raw?.razorpayKeySecret) || envKeySecret;
-  const dbReady =
-    Boolean(raw?.razorpayEnabled) &&
-    Boolean(dbKeySecret) &&
-    (dbMode === "live" ? dbKeyId.startsWith("rzp_live_") : Boolean(dbKeyId));
+  const rzpPublic = resolvePublicRazorpayStatus(raw);
 
   return {
     brandName: raw?.brandName ?? DEFAULT_SITE_SETTINGS.brandName,
@@ -226,8 +208,8 @@ function toPublicSettings(raw: RawSiteSettingsInput | null): PublicSiteSettings 
     returnWindowDays: raw?.returnWindowDays ?? null,
     refundProcessingDays: raw?.refundProcessingDays ?? null,
     codEnabled: raw?.codEnabled ?? false,
-    razorpayEnabled: envReady || dbReady,
-    razorpayMode: envReady ? envMode : dbMode,
+    razorpayEnabled: rzpPublic.enabled,
+    razorpayMode: rzpPublic.mode,
     heroBadge: raw?.heroBadge ?? DEFAULT_SITE_SETTINGS.heroBadge,
     heroTitle: raw?.heroTitle ?? DEFAULT_SITE_SETTINGS.heroTitle,
     heroSubtitle: raw?.heroSubtitle ?? DEFAULT_SITE_SETTINGS.heroSubtitle,

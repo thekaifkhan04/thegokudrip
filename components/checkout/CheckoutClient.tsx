@@ -46,6 +46,83 @@ declare global {
 const DRAFT_STORAGE_KEY = "tgd_checkout_draft";
 const IDEMPOTENCY_STORAGE_KEY = "tgd_checkout_idempotency";
 const PENDING_CHECKOUT_KEY = "tgd_pending_checkout";
+const RAZORPAY_SCRIPT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+
+function createCheckoutAttemptId(): string {
+  return `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function loadRazorpayScriptTag(timeoutMs = 8000): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${RAZORPAY_SCRIPT_SRC}"]`,
+    );
+    if (existing) {
+      if (existing.dataset.loaded === "1" && window.Razorpay) {
+        return resolve(true);
+      }
+      if (existing.dataset.failed === "1") {
+        existing.remove();
+      } else {
+        let settled = false;
+        const done = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(ok);
+        };
+        const timer = window.setTimeout(() => done(Boolean(window.Razorpay)), timeoutMs);
+        existing.addEventListener(
+          "load",
+          () => {
+            existing.dataset.loaded = "1";
+            done(Boolean(window.Razorpay));
+          },
+          { once: true },
+        );
+        existing.addEventListener(
+          "error",
+          () => {
+            existing.dataset.failed = "1";
+            done(false);
+          },
+          { once: true },
+        );
+        return;
+      }
+    }
+
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_SRC;
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    let settled = false;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => {
+      if (!window.Razorpay) {
+        script.dataset.failed = "1";
+      }
+      done(Boolean(window.Razorpay));
+    }, timeoutMs);
+    script.onload = () => {
+      script.dataset.loaded = "1";
+      done(Boolean(window.Razorpay));
+    };
+    script.onerror = () => {
+      script.dataset.failed = "1";
+      done(false);
+    };
+    document.body.appendChild(script);
+  });
+}
 
 function getOrCreateCheckoutIdempotencyKey(fingerprint: string, forceRotate = false): string {
   try {
@@ -97,11 +174,25 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   const [checkoutBanner, setCheckoutBanner] = useState<{
     tone: "error" | "info";
     message: string;
+    attemptId?: string;
     pendingOrderNumber?: string;
     pendingToken?: string;
   } | null>(null);
+  const [sdkReady, setSdkReady] = useState(false);
   const [redirectingOrder, setRedirectingOrder] = useState<string | null>(null);
   const submitLockRef = useRef(false);
+
+  // Preload Razorpay Checkout script early so mobile Safari/Chrome opens reliably on tap
+  useEffect(() => {
+    if (!settings.razorpayEnabled) return;
+    let active = true;
+    loadRazorpayScriptTag(8000).then((ok) => {
+      if (active) setSdkReady(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, [settings.razorpayEnabled]);
 
   const cartFingerprint = useMemo(() => {
     const itemsKey = cart
@@ -359,25 +450,46 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     };
   }, [cart, couponCode, isReconcilingCart, hasPreviewItems]);
 
-  const loadRazorpayScript = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      if (window.Razorpay) return resolve(true);
-      const existing = document.querySelector<HTMLScriptElement>(
-        'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
-      );
-      if (existing) {
-        existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
-        existing.addEventListener("error", () => resolve(false), { once: true });
-        window.setTimeout(() => resolve(Boolean(window.Razorpay)), 6000);
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
+  const loadRazorpayScript = async (): Promise<boolean> => {
+    if (sdkReady && window.Razorpay) return true;
+    const first = await loadRazorpayScriptTag(8000);
+    if (first && window.Razorpay) {
+      setSdkReady(true);
+      return true;
+    }
+    const retry = await loadRazorpayScriptTag(8000);
+    if (retry && window.Razorpay) {
+      setSdkReady(true);
+      return true;
+    }
+    setSdkReady(false);
+    return false;
+  };
+
+  const reportClientGatewayDiagnostic = (params: {
+    attemptId: string;
+    orderNumber: string;
+    token: string;
+    diagnosticCode: string;
+    stage: string;
+    reason: string;
+  }) => {
+    fetch("/api/checkout/orders/status", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Checkout-Attempt-Id": params.attemptId,
+      },
+      body: JSON.stringify({
+        orderNumber: params.orderNumber,
+        token: params.token,
+        action: "LOG_GATEWAY_CLIENT_FAILURE",
+        attemptId: params.attemptId,
+        diagnosticCode: params.diagnosticCode,
+        stage: params.stage,
+        reason: params.reason,
+      }),
+    }).catch(() => {});
   };
 
   const onSubmit = async (address: AddressFormValues) => {
@@ -391,11 +503,15 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       return;
     }
 
+    // Preserve mobile autofilled form values across refreshes and retries
+    saveDraft(address, notes);
+
     submitLockRef.current = true;
     setSubmitting(true);
     setPaymentStage("creating");
     setCheckoutBanner(null);
 
+    const attemptId = createCheckoutAttemptId();
     const effectiveCoupon = couponInput.trim().toUpperCase() || couponCode || undefined;
     if (effectiveCoupon && effectiveCoupon !== couponCode) {
       setCouponCode(effectiveCoupon);
@@ -410,6 +526,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
+          "X-Checkout-Attempt-Id": attemptId,
         },
         body: JSON.stringify({
           address,
@@ -425,10 +542,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       });
       const data = await res.json();
       if (!res.ok) {
-        notify(data.error || "Could not place order.", "error");
+        const respAttemptId =
+          (typeof data?.details?.attemptId === "string" && data.details.attemptId) || attemptId;
+        const releasedStock = Boolean(data?.details?.releasedStock);
+        if (releasedStock || res.status >= 500) {
+          getOrCreateCheckoutIdempotencyKey(cartFingerprint, true);
+        }
+        const errMessage = data.error || "Could not create order. Please verify your details and try again.";
+        notify(errMessage, "error");
         setCheckoutBanner({
           tone: "error",
-          message: data.error || "Could not create order. Please verify your details and try again.",
+          attemptId: respAttemptId,
+          message: errMessage,
         });
         setPaymentStage("attention");
         setSubmitting(false);
@@ -480,12 +605,55 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           );
         } catch {}
 
+        const publicKeyId =
+          typeof data.razorpay.publicKeyId === "string" ? data.razorpay.publicKeyId.trim() : "";
+        const amountInPaise = Number(data.razorpay.amountInPaise);
+        const currency = String(data.razorpay.currency || "").toUpperCase();
+
+        if (
+          !publicKeyId ||
+          !Number.isSafeInteger(amountInPaise) ||
+          amountInPaise < 100 ||
+          currency !== "INR"
+        ) {
+          reportClientGatewayDiagnostic({
+            attemptId,
+            orderNumber,
+            token: orderToken,
+            diagnosticCode: !publicKeyId ? "MISSING_PUBLIC_KEY" : "INVALID_GATEWAY_RESPONSE",
+            stage: "pre_open_validation",
+            reason: `Invalid gateway payload returned for order ${orderNumber}`,
+          });
+          notify("Payment gateway response is incomplete. Please retry checkout.", "error");
+          setCheckoutBanner({
+            tone: "error",
+            attemptId,
+            message:
+              "Payment gateway configuration could not be verified on checkout. Your bag is preserved — please retry.",
+            pendingOrderNumber: orderNumber,
+            pendingToken: orderToken,
+          });
+          setPaymentStage("attention");
+          setSubmitting(false);
+          submitLockRef.current = false;
+          return;
+        }
+
         const loaded = await loadRazorpayScript();
         if (!loaded || !window.Razorpay) {
+          reportClientGatewayDiagnostic({
+            attemptId,
+            orderNumber,
+            token: orderToken,
+            diagnosticCode: "SDK_LOAD_FAILED",
+            stage: "sdk_load",
+            reason: "checkout.razorpay.com/v1/checkout.js failed to load or define window.Razorpay",
+          });
           notify("Unable to load Razorpay Checkout SDK. Please check your connection and retry.", "error");
           setCheckoutBanner({
             tone: "error",
-            message: "Could not load the Razorpay Checkout widget. Your cart is preserved — please retry.",
+            attemptId,
+            message: `Unable to load Razorpay Checkout for order ${orderNumber}. Your bag and order slot are preserved — tap Retry Payment.`,
             pendingOrderNumber: orderNumber,
             pendingToken: orderToken,
           });
@@ -497,9 +665,9 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
         setPaymentStage("gateway_open");
         const rzp = new window.Razorpay({
-          key: data.razorpay.publicKeyId,
-          amount: data.razorpay.amountInPaise,
-          currency: data.razorpay.currency,
+          key: publicKeyId,
+          amount: amountInPaise,
+          currency: "INR",
           name: settings.brandName,
           description: `Order ${orderNumber}`,
           order_id: data.razorpay.providerOrderId,
@@ -511,6 +679,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           notes: {
             orderNumber,
             orderId,
+            attemptId,
           },
           theme: { color: "#07111F" },
           handler: async (response: {
@@ -522,7 +691,10 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             try {
               const verifyRes = await fetch("/api/payments/razorpay/verify", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Checkout-Attempt-Id": attemptId,
+                },
                 body: JSON.stringify({
                   orderId,
                   ...response,
@@ -580,7 +752,8 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               setPaymentStage("attention");
               setCheckoutBanner({
                 tone: "info",
-                message: `Payment window closed for order ${orderNumber}. Click "Pay & Place Order" to retry, or check status if you already approved the payment in your UPI app.`,
+                attemptId,
+                message: `Payment window closed for order ${orderNumber}. Tap Retry Payment, or check status if you already approved the payment in your UPI app.`,
                 pendingOrderNumber: orderNumber,
                 pendingToken: orderToken,
               });
@@ -605,7 +778,10 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
             fetch("/api/checkout/orders/status", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "X-Checkout-Attempt-Id": attemptId,
+              },
               body: JSON.stringify({
                 orderNumber,
                 token: orderToken,
@@ -620,6 +796,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             setPaymentStage("attention");
             setCheckoutBanner({
               tone: "error",
+              attemptId,
               message: `${reason} Your bag is preserved — you can retry payment anytime.`,
               pendingOrderNumber: orderNumber,
               pendingToken: orderToken,
@@ -631,16 +808,49 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         try {
           rzp.open();
         } catch {
+          reportClientGatewayDiagnostic({
+            attemptId,
+            orderNumber,
+            token: orderToken,
+            diagnosticCode: "MODAL_INIT_FAILED",
+            stage: "rzp_open",
+            reason: "window.Razorpay.open() threw while launching modal",
+          });
           setSubmitting(false);
           submitLockRef.current = false;
           setPaymentStage("attention");
+          setCheckoutBanner({
+            tone: "error",
+            attemptId,
+            message: `Could not open Razorpay Checkout for order ${orderNumber}. Please tap Retry Payment.`,
+            pendingOrderNumber: orderNumber,
+            pendingToken: orderToken,
+          });
           notify("Could not open Razorpay payment modal. Please retry.", "error");
         }
+      } else {
+        reportClientGatewayDiagnostic({
+          attemptId,
+          orderNumber,
+          token: orderToken,
+          diagnosticCode: "INVALID_GATEWAY_RESPONSE",
+          stage: "missing_provider_order_id",
+          reason: "Order created without razorpay.providerOrderId",
+        });
+        setSubmitting(false);
+        submitLockRef.current = false;
+        setPaymentStage("attention");
+        setCheckoutBanner({
+          tone: "error",
+          attemptId,
+          message: "Payment order reference was not returned. Please retry payment.",
+        });
       }
     } catch {
       notify("Unexpected network error during checkout.", "error");
       setCheckoutBanner({
         tone: "error",
+        attemptId,
         message: "Network interruption while contacting the server. Your bag is preserved — please retry.",
       });
       setPaymentStage("attention");
@@ -692,7 +902,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
   const submitLabel =
     paymentStage === "creating"
-      ? "Creating Secure Order..."
+      ? "Preparing secure payment..."
       : paymentStage === "gateway_open"
         ? "Complete Payment in Razorpay..."
         : paymentStage === "verifying"
@@ -746,20 +956,39 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           >
             <div className="flex items-start gap-3 text-xs sm:text-sm">
               <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              <p>{checkoutBanner.message}</p>
+              <div className="space-y-1">
+                <p>{checkoutBanner.message}</p>
+                {checkoutBanner.attemptId && (
+                  <p className="text-[11px] opacity-75">
+                    Attempt reference: {checkoutBanner.attemptId}
+                  </p>
+                )}
+              </div>
             </div>
-            {checkoutBanner.pendingOrderNumber && (
-              <Link
-                href={`/checkout/pending?orderNumber=${encodeURIComponent(checkoutBanner.pendingOrderNumber)}${
-                  checkoutBanner.pendingToken
-                    ? `&token=${encodeURIComponent(checkoutBanner.pendingToken)}`
-                    : ""
-                }`}
-                className="tgd-btn-secondary px-4 py-2 text-[11px] whitespace-nowrap text-center"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={submitting || isReconcilingCart}
+                onClick={() => {
+                  void handleSubmit(onSubmit)();
+                }}
+                className="tgd-btn-primary px-4 py-2 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
-                Check Payment Status
-              </Link>
-            )}
+                Retry Payment
+              </button>
+              {checkoutBanner.pendingOrderNumber && (
+                <Link
+                  href={`/checkout/pending?orderNumber=${encodeURIComponent(checkoutBanner.pendingOrderNumber)}${
+                    checkoutBanner.pendingToken
+                      ? `&token=${encodeURIComponent(checkoutBanner.pendingToken)}`
+                      : ""
+                  }`}
+                  className="tgd-btn-secondary px-4 py-2 text-[11px] whitespace-nowrap text-center"
+                >
+                  Check Payment Status
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
