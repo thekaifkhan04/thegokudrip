@@ -70,6 +70,7 @@ export interface RazorpayHealthDiagnostics {
   keyModeMatch: boolean;
   hasSecret: boolean;
   webhookConfigured: boolean;
+  envIssue: string | null;
 }
 
 const RAZORPAY_API_TIMEOUT_MS = 12_000;
@@ -88,7 +89,7 @@ function detectKeyType(keyId: string): "live" | "test" | "missing" | "unknown" {
 function isKeyValidForMode(keyId: string, mode: "test" | "live"): boolean {
   if (!keyId) return false;
   if (mode === "live") return keyId.startsWith("rzp_live_");
-  return !keyId.startsWith("rzp_live_");
+  return keyId.startsWith("rzp_test_");
 }
 
 function resolveEnvConfig(): ResolvedRazorpayConfig {
@@ -239,6 +240,19 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     const envCfg = resolveEnvConfig();
     const dbSettings = await readDbRazorpaySettings();
     const envFlag = cleanSecretValue(process.env.RAZORPAY_ENABLED).toLowerCase() === "true";
+    const envKeyType = detectKeyType(envCfg.keyId);
+    let envIssue: string | null = null;
+    if (envFlag && !envCfg.enabled) {
+      if (!envCfg.keyId) {
+        envIssue = "ENV RAZORPAY_KEY_ID is missing";
+      } else if (!envCfg.keySecret) {
+        envIssue = "ENV RAZORPAY_KEY_SECRET is missing";
+      } else if (envKeyType === "unknown") {
+        envIssue = `ENV RAZORPAY_KEY_ID has unrecognized prefix for ${envCfg.mode} mode (expected ${envCfg.mode === "live" ? "rzp_live_" : "rzp_test_"})`;
+      } else {
+        envIssue = `ENV RAZORPAY_MODE=${envCfg.mode} conflicts with ${envKeyType} RAZORPAY_KEY_ID`;
+      }
+    }
 
     if (envCfg.enabled) {
       const keyType = detectKeyType(envCfg.keyId);
@@ -253,6 +267,7 @@ export class RazorpayPaymentProvider implements PaymentProvider {
         keyModeMatch: isKeyValidForMode(envCfg.keyId, envCfg.mode),
         hasSecret: Boolean(envCfg.keySecret),
         webhookConfigured,
+        envIssue: null,
       };
     }
 
@@ -266,6 +281,7 @@ export class RazorpayPaymentProvider implements PaymentProvider {
         keyModeMatch: isKeyValidForMode(dbCfg.keyId, dbCfg.mode),
         hasSecret: Boolean(dbCfg.keySecret),
         webhookConfigured: Boolean(dbCfg.webhookSecret),
+        envIssue,
       };
     }
 
@@ -283,6 +299,7 @@ export class RazorpayPaymentProvider implements PaymentProvider {
       webhookConfigured: Boolean(
         envCfg.webhookSecret || cleanSecretValue(dbSettings?.razorpayWebhookSecret),
       ),
+      envIssue,
     };
   }
 

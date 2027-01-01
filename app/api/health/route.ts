@@ -34,6 +34,7 @@ export async function GET() {
         keyModeMatch: rzpDiagnostics.keyModeMatch,
         hasSecret: rzpDiagnostics.hasSecret,
         webhookConfigured: rzpDiagnostics.webhookConfigured,
+        ...(rzpDiagnostics.envIssue ? { envIssue: rzpDiagnostics.envIssue } : {}),
       },
       emailConfigured: isEmailConfigured(),
       shippingProvider: shiprocketProvider.isConfigured() ? "shiprocket" : "manual",
