@@ -14,7 +14,7 @@ import { clearPurchasedCartItems } from "@/lib/services/cart";
 import { restoreOrderInventory } from "@/lib/services/inventory";
 import { extractOrderCartMeta, mergePaymentRawPayload } from "@/lib/services/orders";
 import { sendOrderConfirmationEmail } from "@/lib/services/email";
-import { razorpayProvider } from "@/lib/payments/razorpay";
+import { RazorpayGatewayError, razorpayProvider } from "@/lib/payments/razorpay";
 import { checkoutOrderSchema, normalizeIndianPhone } from "@/lib/validations/schemas";
 import { generateOrderNumber } from "@/lib/utils/format";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
@@ -233,6 +233,10 @@ export async function POST(request: Request) {
     return apiError("Database is not configured. Connect MongoDB Atlas before placing orders.", 503);
   }
 
+  const attemptId =
+    request.headers.get("x-checkout-attempt-id")?.trim().slice(0, 80) ||
+    `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
   try {
     const guestSessionId = (await readCookieValue(GUEST_CART_COOKIE, request)) ?? null;
     const idempotencyKey = request.headers.get("idempotency-key")?.trim().slice(0, 120) || null;
@@ -259,6 +263,7 @@ export async function POST(request: Request) {
         ) {
           const res = NextResponse.json({
             ok: true,
+            attemptId,
             order: existingOrder,
             alreadyPaid: existingOrder.paymentStatus === "CAPTURED",
             idempotentReplay: true,
@@ -277,8 +282,23 @@ export async function POST(request: Request) {
         if (existingRzpPayment?.providerOrderId && isUnexpired) {
           const rzpConfig = await razorpayProvider.getConfig();
           const meta = extractOrderCartMeta(existingRzpPayment.rawPayload);
+          const publicKeyId = meta.publicKeyId || rzpConfig.keyId;
+          if (!publicKeyId) {
+            console.error("[checkout/orders] Missing public Key ID on idempotent replay", {
+              attemptId,
+              orderNumber: existingOrder.orderNumber,
+              mode: rzpConfig.mode,
+            });
+            return apiError(
+              "Payment gateway configuration is incomplete. Please contact support or retry shortly.",
+              503,
+              { attemptId, diagnosticCode: "RAZORPAY_MISSING_KEY" },
+            );
+          }
+
           const res = NextResponse.json({
             ok: true,
+            attemptId,
             order: existingOrder,
             idempotentReplay: true,
             orderAccessToken,
@@ -287,7 +307,7 @@ export async function POST(request: Request) {
               providerOrderId: existingRzpPayment.providerOrderId,
               amountInPaise: Math.round(existingOrder.totalAmount * 100),
               currency: "INR",
-              publicKeyId: meta.publicKeyId || rzpConfig.keyId,
+              publicKeyId,
               mode:
                 existingRzpPayment.mode === "live" || existingRzpPayment.mode === "test"
                   ? existingRzpPayment.mode
@@ -306,6 +326,7 @@ export async function POST(request: Request) {
           return apiError(
             "Your payment order is currently being initialized. Please wait a moment.",
             409,
+            { attemptId, diagnosticCode: "CHECKOUT_IN_PROGRESS" },
           );
         }
       }
@@ -314,7 +335,10 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = checkoutOrderSchema.safeParse(body);
     if (!parsed.success) {
-      return apiError(parsed.error.issues[0]?.message || "Invalid checkout details", 400);
+      return apiError(parsed.error.issues[0]?.message || "Invalid checkout details", 400, {
+        attemptId,
+        diagnosticCode: "VALIDATION_FAILED",
+      });
     }
 
     const { address, paymentMethod, couponCode, notes, items } = parsed.data;
@@ -322,17 +346,49 @@ export async function POST(request: Request) {
     const rzpConfig = await razorpayProvider.getConfig();
 
     if (paymentMethod === "COD" && !settings?.codEnabled) {
-      return apiError("Cash on Delivery is currently disabled by store settings.", 400);
+      return apiError("Cash on Delivery is currently disabled by store settings.", 400, {
+        attemptId,
+        diagnosticCode: "COD_DISABLED",
+      });
     }
 
     if (paymentMethod === "RAZORPAY" && !rzpConfig.enabled) {
+      console.error("[checkout/orders] Razorpay requested while not active/configured", {
+        attemptId,
+        mode: rzpConfig.mode,
+        hasKeyId: Boolean(rzpConfig.keyId),
+        hasSecret: Boolean(rzpConfig.keySecret),
+      });
       return apiError(
         "Online payment via Razorpay is not yet active. Configure merchant credentials on the server to enable online checkout.",
         503,
+        {
+          attemptId,
+          diagnosticCode: !rzpConfig.keyId ? "RAZORPAY_MISSING_KEY" : "RAZORPAY_NOT_ENABLED",
+        },
       );
     }
 
     const quote = await calculateOrderQuote({ items, couponCode });
+    const amountInPaise = Math.round(quote.totalAmount * 100);
+    if (
+      paymentMethod === "RAZORPAY" &&
+      (!Number.isSafeInteger(amountInPaise) || amountInPaise < 100)
+    ) {
+      console.error("[checkout/orders] Invalid Razorpay payable amount", {
+        attemptId,
+        subtotal: quote.subtotal,
+        discountAmount: quote.discountAmount,
+        totalAmount: quote.totalAmount,
+        amountInPaise,
+      });
+      return apiError(
+        "Online payment via Razorpay requires a final payable total of at least ₹1.00.",
+        400,
+        { attemptId, diagnosticCode: "RAZORPAY_INVALID_AMOUNT" },
+      );
+    }
+
     const session = await getCustomerSession(request);
     const orderNumber = generateOrderNumber();
     const normalizedPhone = normalizeIndianPhone(address.phone);
@@ -361,6 +417,12 @@ export async function POST(request: Request) {
       );
     } catch (txErr) {
       if (!isReplicaSetRequiredError(txErr)) {
+        console.error("[checkout/orders] Stock reservation / order persist failed", {
+          attemptId,
+          orderNumber,
+          stage: "persist_order_tx",
+          message: txErr instanceof Error ? txErr.message : String(txErr),
+        });
         throw txErr;
       }
       createdOrder = await persistOrderAndDecrementStock({
@@ -389,7 +451,7 @@ export async function POST(request: Request) {
         const gatewayOrder = await razorpayProvider.createOrder({
           orderId: createdOrder.id,
           orderNumber: createdOrder.orderNumber,
-          amountInPaise: Math.round(createdOrder.totalAmount * 100),
+          amountInPaise,
           currency: "INR",
           receipt: createdOrder.orderNumber,
         });
@@ -400,8 +462,10 @@ export async function POST(request: Request) {
             where: { id: paymentRecord.id },
             data: {
               providerOrderId: gatewayOrder.providerOrderId,
+              mode: gatewayOrder.mode,
               status: "INITIATED",
               rawPayload: mergePaymentRawPayload(paymentRecord.rawPayload, {
+                attemptId,
                 publicKeyId: gatewayOrder.publicKeyId,
                 mode: gatewayOrder.mode,
               }),
@@ -413,10 +477,12 @@ export async function POST(request: Request) {
           where: { id: createdOrder.id },
           data: { paymentStatus: "INITIATED" },
         });
+        createdOrder.paymentStatus = "INITIATED";
 
         const res = NextResponse.json(
           {
             ok: true,
+            attemptId,
             order: createdOrder,
             razorpay: gatewayOrder,
             orderAccessToken,
@@ -426,15 +492,30 @@ export async function POST(request: Request) {
         res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
         return res;
       } catch (gatewayErr) {
-        console.error("[checkout/orders] Razorpay gateway error:", gatewayErr);
+        const isGatewayErr = gatewayErr instanceof RazorpayGatewayError;
+        const diagnosticCode = isGatewayErr ? gatewayErr.code : "RAZORPAY_UPSTREAM_ERROR";
+        const diagnosticMode = isGatewayErr ? gatewayErr.mode : rzpConfig.mode;
+        const diagnosticSource = isGatewayErr ? gatewayErr.source : "unknown";
         const failureMessage =
           gatewayErr instanceof Error ? gatewayErr.message : "Razorpay order creation failed";
+
+        console.error("[checkout/orders] Razorpay gateway error", {
+          attemptId,
+          orderNumber: createdOrder.orderNumber,
+          diagnosticCode,
+          mode: diagnosticMode,
+          source: diagnosticSource,
+          amountInPaise,
+          razorpayErrorCode: isGatewayErr ? gatewayErr.razorpayErrorCode : null,
+          message: failureMessage,
+        });
+
         await restoreOrderInventory({
           orderId: createdOrder.id,
           reason: "GATEWAY_INIT_FAILED_RESTORE",
           nextPaymentStatus: "FAILED",
           statusLabel: "CANCELLED",
-          statusNote: `Payment gateway failed during order initiation: ${failureMessage}`,
+          statusNote: `Payment gateway failed during order initiation [${attemptId}/${diagnosticCode}]: ${failureMessage}`,
           updatedBy: "system",
         });
 
@@ -442,13 +523,27 @@ export async function POST(request: Request) {
         if (paymentRecord) {
           await prisma.payment.update({
             where: { id: paymentRecord.id },
-            data: { status: "FAILED", failureReason: failureMessage },
+            data: {
+              status: "FAILED",
+              failureReason: failureMessage,
+              rawPayload: mergePaymentRawPayload(paymentRecord.rawPayload, {
+                attemptId,
+                diagnosticCode,
+                stage: "gateway_create_order",
+              }),
+            },
           });
         }
 
         return apiError(
           "Payment gateway could not be initialized. Your cart stock was released — please retry.",
-          502,
+          isGatewayErr && gatewayErr.httpStatus === 400 ? 400 : 502,
+          {
+            attemptId,
+            diagnosticCode,
+            orderNumber: createdOrder.orderNumber,
+            releasedStock: true,
+          },
         );
       }
     }
@@ -470,12 +565,16 @@ export async function POST(request: Request) {
     });
 
     const res = NextResponse.json(
-      { ok: true, order: createdOrder, orderAccessToken },
+      { ok: true, attemptId, order: createdOrder, orderAccessToken },
       { status: 201 },
     );
     res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
     return res;
   } catch (err) {
+    console.error("[checkout/orders] Unhandled checkout failure", {
+      attemptId,
+      message: err instanceof Error ? err.message : String(err),
+    });
     return handleCheckoutError(err, "Order placement failed.");
   }
 }

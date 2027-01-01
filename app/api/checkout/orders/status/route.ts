@@ -19,9 +19,12 @@ import { apiError } from "@/lib/utils/api-response";
 const actionSchema = z.object({
   orderNumber: z.string().trim().min(4).max(60),
   token: z.string().optional(),
-  action: z.enum(["RECONCILE", "MARK_FAILED"]),
+  action: z.enum(["RECONCILE", "MARK_FAILED", "LOG_GATEWAY_CLIENT_FAILURE"]),
   providerPaymentId: z.string().optional(),
   reason: z.string().trim().max(300).optional(),
+  attemptId: z.string().trim().max(80).optional(),
+  diagnosticCode: z.string().trim().max(80).optional(),
+  stage: z.string().trim().max(60).optional(),
 });
 
 function serializeOrderReceipt(order: {
@@ -212,6 +215,14 @@ export async function POST(request: Request) {
         include: { items: true, payments: true },
       });
       if (reloaded) order = reloaded;
+    } else if (parsed.data.action === "LOG_GATEWAY_CLIENT_FAILURE") {
+      console.error("[checkout/orders/status] Client gateway initialization diagnostic", {
+        attemptId: parsed.data.attemptId ?? null,
+        orderNumber: order.orderNumber,
+        diagnosticCode: parsed.data.diagnosticCode ?? "CLIENT_GATEWAY_ERROR",
+        stage: parsed.data.stage ?? "client_checkout_init",
+        reason: parsed.data.reason ?? "Client checkout initialization error",
+      });
     } else if (parsed.data.action === "RECONCILE") {
       const reconciled = await reconcileRazorpayOrderStatus(order.id);
       if (reconciled) order = reconciled;
