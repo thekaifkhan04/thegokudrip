@@ -1,4 +1,5 @@
 import type { PolicyPage, SiteSettings } from "@prisma/client";
+import { razorpayProvider } from "@/lib/payments/razorpay";
 
 export interface LaunchChecklistItem {
   key: string;
@@ -31,16 +32,9 @@ export function evaluateLaunchReadiness(
     return Boolean(p && p.isPublished && p.effectiveDate?.trim());
   });
 
-  const envEnabled =
-    process.env.RAZORPAY_ENABLED === "true" &&
-    Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
-  const dbEnabled = Boolean(
-    settings?.razorpayEnabled && settings?.razorpayKeyId && settings?.razorpayKeySecret,
-  );
-  const razorpayConfigured = envEnabled || dbEnabled;
-  const razorpayMode = envEnabled
-    ? process.env.RAZORPAY_MODE || "test"
-    : settings?.razorpayMode || "test";
+  const rzpDiag = razorpayProvider.getHealthDiagnosticsSync();
+  const razorpayConfigured = rzpDiag.enabled;
+  const razorpayMode = rzpDiag.mode;
 
   const items: LaunchChecklistItem[] = [
     {
@@ -122,14 +116,14 @@ export function evaluateLaunchReadiness(
     },
     {
       key: "razorpayCredentials",
-      label: "Razorpay Keys Configured on Server",
+      label: "Razorpay Keys Configured on Vercel Env",
       category: "Payments & Environment",
       completed: razorpayConfigured,
       currentValue: razorpayConfigured
-        ? `Mode: ${razorpayMode}`
-        : "Disabled (pre-verification)",
+        ? `Mode: ${razorpayMode} (Server Env)`
+        : rzpDiag.envIssue || "Disabled (configure Vercel Env)",
       actionHint:
-        "Configure Razorpay Key ID, Key Secret & Webhook Secret in Store Settings or Vercel env.",
+        "Configure RAZORPAY_ENABLED, RAZORPAY_MODE, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, and NEXT_PUBLIC_SITE_URL in Vercel Production Environment Variables.",
     },
   ];
 

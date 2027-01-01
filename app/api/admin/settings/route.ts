@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/services/default-catalog";
+import { razorpayProvider } from "@/lib/payments/razorpay";
 import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -34,11 +35,6 @@ const settingsPatchSchema = z
     returnWindowDays: z.number().int().min(0).max(90).nullable().optional(),
     refundProcessingDays: z.string().trim().max(60).nullable().optional(),
     codEnabled: z.boolean().optional(),
-    razorpayEnabled: z.boolean().optional(),
-    razorpayMode: z.enum(["test", "live"]).optional(),
-    razorpayKeyId: z.string().trim().max(120).nullable().optional(),
-    razorpayKeySecret: z.string().trim().max(160).nullable().optional(),
-    razorpayWebhookSecret: z.string().trim().max(160).nullable().optional(),
     heroBadge: z.string().trim().max(80).optional(),
     heroTitle: z.string().trim().max(160).optional(),
     heroSubtitle: z.string().trim().max(300).optional(),
@@ -68,17 +64,17 @@ const settingsPatchSchema = z
   })
   .strict();
 
-function maskAdminSettings(raw: Record<string, unknown>) {
+function sanitizeSettingsForAdmin(raw: Record<string, unknown>) {
+  const safe = { ...raw };
+  // Never expose legacy DB payment credentials/secrets; authoritative state comes from server ENV
+  delete safe.razorpayKeyId;
+  delete safe.razorpayKeySecret;
+  delete safe.razorpayWebhookSecret;
+  delete safe.razorpayEnabled;
+  delete safe.razorpayMode;
   return {
-    ...raw,
-    hasRazorpayKeySecret: Boolean(
-      typeof raw.razorpayKeySecret === "string" && raw.razorpayKeySecret.trim(),
-    ),
-    hasRazorpayWebhookSecret: Boolean(
-      typeof raw.razorpayWebhookSecret === "string" && raw.razorpayWebhookSecret.trim(),
-    ),
-    razorpayKeySecret: "",
-    razorpayWebhookSecret: "",
+    ...safe,
+    runtimeRazorpay: razorpayProvider.getHealthDiagnosticsSync(),
   };
 }
 
@@ -90,7 +86,7 @@ export async function GET() {
     const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
     return NextResponse.json({
       ok: true,
-      settings: maskAdminSettings((settings ?? DEFAULT_SITE_SETTINGS) as Record<string, unknown>),
+      settings: sanitizeSettingsForAdmin((settings ?? DEFAULT_SITE_SETTINGS) as Record<string, unknown>),
     });
   } catch (err) {
     return handleAdminError(err);
@@ -116,12 +112,6 @@ export async function PATCH(request: Request) {
     }
 
     const updateData = parsed.data as Record<string, unknown>;
-    if (updateData.razorpayKeySecret === "" || updateData.razorpayKeySecret === null) {
-      delete updateData.razorpayKeySecret;
-    }
-    if (updateData.razorpayWebhookSecret === "" || updateData.razorpayWebhookSecret === null) {
-      delete updateData.razorpayWebhookSecret;
-    }
     const existing = await prisma.siteSettings.findUnique({ where: { key: "default" } });
 
     let updated;
@@ -178,7 +168,7 @@ export async function PATCH(request: Request) {
     ]);
     return NextResponse.json({
       ok: true,
-      settings: maskAdminSettings(updated as unknown as Record<string, unknown>),
+      settings: sanitizeSettingsForAdmin(updated as unknown as Record<string, unknown>),
     });
   } catch (err) {
     return handleAdminError(err);

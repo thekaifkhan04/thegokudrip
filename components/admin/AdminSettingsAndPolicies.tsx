@@ -2,6 +2,21 @@
 
 import React, { useState } from "react";
 
+interface RuntimeRazorpayDiagnostics {
+  enabled: boolean;
+  mode: "test" | "live";
+  source: "env" | "none";
+  environment: "production" | "preview" | "development";
+  keyType: "live" | "test" | "missing" | "unknown";
+  keyModeMatch: boolean;
+  hasSecret: boolean;
+  webhookConfigured: boolean;
+  siteUrl?: string;
+  siteUrlValid?: boolean;
+  issues?: string[];
+  envIssue?: string | null;
+}
+
 interface SettingsPayload {
   brandName: string;
   brandIdentity: string;
@@ -27,13 +42,7 @@ interface SettingsPayload {
   returnWindowDays: number | null;
   refundProcessingDays: string | null;
   codEnabled: boolean;
-  razorpayEnabled?: boolean;
-  razorpayMode?: string;
-  razorpayKeyId?: string | null;
-  razorpayKeySecret?: string | null;
-  razorpayWebhookSecret?: string | null;
-  hasRazorpayKeySecret?: boolean;
-  hasRazorpayWebhookSecret?: boolean;
+  runtimeRazorpay?: RuntimeRazorpayDiagnostics;
   heroBadge: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -90,10 +99,12 @@ export function AdminSettingsManager({
     e.preventDefault();
     setSaving(true);
     setFeedback("");
+    const payload = { ...form };
+    delete payload.runtimeRazorpay;
     const res = await fetch("/api/admin/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     setSaving(false);
@@ -277,68 +288,83 @@ export function AdminSettingsManager({
         <div className="border-t border-[#E4EAF2] pt-5 mt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="font-bold text-sm">Razorpay Payment Gateway (Server Settings)</h4>
+              <h4 className="font-bold text-sm">
+                Razorpay Payment Gateway (Authoritative Server Environment)
+              </h4>
               <p className="text-[11px] text-[#7D8795]">
-                Configure Razorpay test or live keys directly here. Leave secrets blank to keep existing saved secrets.
+                Payment credentials, webhook secrets, and live/test mode are managed strictly via Vercel Server Environment Variables and are never stored in MongoDB.
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(form.razorpayEnabled)}
-                onChange={(e) => setField("razorpayEnabled", e.target.checked)}
-                className="accent-[#1677FF] w-4 h-4"
-              />
-              Enable Razorpay Online Payment
-            </label>
+            <span
+              className={`inline-flex items-center px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                initialSettings.runtimeRazorpay?.enabled
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                  : "bg-red-50 text-red-800 border border-red-200"
+              }`}
+            >
+              {initialSettings.runtimeRazorpay?.enabled
+                ? `Active · ${(initialSettings.runtimeRazorpay.mode || "test").toUpperCase()}`
+                : "Disabled / Misconfigured"}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs bg-[#F5F8FC] border border-[#E4EAF2] p-4">
             <div>
-              <label className="block font-semibold mb-1.5">Mode</label>
-              <select
-                value={form.razorpayMode === "live" ? "live" : "test"}
-                onChange={(e) => setField("razorpayMode", e.target.value)}
-                className="tgd-input w-full px-3 py-2"
-              >
-                <option value="test">test (Sandbox)</option>
-                <option value="live">live (Production)</option>
-              </select>
+              <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
+                Effective Mode
+              </p>
+              <p className="font-bold mt-0.5 text-[#07111F]">
+                {(initialSettings.runtimeRazorpay?.mode || "unknown").toUpperCase()}
+              </p>
             </div>
             <div>
-              <label className="block font-semibold mb-1.5">Razorpay Key ID</label>
-              <input
-                value={form.razorpayKeyId || ""}
-                onChange={(e) => setField("razorpayKeyId", e.target.value || null)}
-                placeholder="rzp_test_... or rzp_live_..."
-                className="tgd-input w-full px-3 py-2"
-              />
+              <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
+                Config Source
+              </p>
+              <p className="font-bold mt-0.5 text-[#07111F]">
+                {initialSettings.runtimeRazorpay?.source === "env"
+                  ? `Server Env (${initialSettings.runtimeRazorpay.environment})`
+                  : "Not Active"}
+              </p>
             </div>
             <div>
-              <label className="block font-semibold mb-1.5">
-                Key Secret {form.hasRazorpayKeySecret ? "(Saved)" : ""}
-              </label>
-              <input
-                type="password"
-                value={form.razorpayKeySecret || ""}
-                onChange={(e) => setField("razorpayKeySecret", e.target.value)}
-                placeholder={form.hasRazorpayKeySecret ? "•••••••• (leave blank to keep)" : "Enter Key Secret"}
-                className="tgd-input w-full px-3 py-2"
-              />
+              <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
+                Key Prefix Type
+              </p>
+              <p className="font-bold mt-0.5 text-[#07111F]">
+                {initialSettings.runtimeRazorpay?.keyType || "missing"}
+                {initialSettings.runtimeRazorpay?.keyModeMatch ? " (Matched)" : " (Mismatch)"}
+              </p>
             </div>
             <div>
-              <label className="block font-semibold mb-1.5">
-                Webhook Secret {form.hasRazorpayWebhookSecret ? "(Saved)" : ""}
-              </label>
-              <input
-                type="password"
-                value={form.razorpayWebhookSecret || ""}
-                onChange={(e) => setField("razorpayWebhookSecret", e.target.value)}
-                placeholder={form.hasRazorpayWebhookSecret ? "•••••••• (leave blank to keep)" : "Enter Webhook Secret"}
-                className="tgd-input w-full px-3 py-2"
-              />
+              <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
+                Webhook Secret
+              </p>
+              <p className="font-bold mt-0.5 text-[#07111F]">
+                {initialSettings.runtimeRazorpay?.webhookConfigured ? "Configured" : "Missing"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#7D8795] font-semibold">
+                Site URL Check
+              </p>
+              <p className="font-bold mt-0.5 text-[#07111F]">
+                {initialSettings.runtimeRazorpay?.siteUrlValid ? "Valid" : "Mismatch"}
+              </p>
             </div>
           </div>
+
+          {initialSettings.runtimeRazorpay?.issues &&
+            initialSettings.runtimeRazorpay.issues.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
+                <p className="font-bold">Environment Configuration Issues:</p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {initialSettings.runtimeRazorpay.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
         </div>
       </div>
 

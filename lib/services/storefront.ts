@@ -175,14 +175,12 @@ type RawSiteSettingsInput = Partial<
   Omit<PublicSiteSettings, "campaignImageUrl" | "themeConfig" | "carouselSlides">
 > & {
   campaignImageUrl?: string | null;
-  razorpayKeyId?: string | null;
-  razorpayKeySecret?: string | null;
   themeConfig?: Partial<Record<keyof ThemeConfigData, string | boolean | null | undefined>> | null;
   carouselSlides?: unknown;
 };
 
 function toPublicSettings(raw: RawSiteSettingsInput | null): PublicSiteSettings {
-  const rzpPublic = resolvePublicRazorpayStatus(raw);
+  const rzpPublic = resolvePublicRazorpayStatus();
 
   return {
     brandName: raw?.brandName ?? DEFAULT_SITE_SETTINGS.brandName,
