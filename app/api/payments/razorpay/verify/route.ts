@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
+import {
+  ORDER_ACCESS_COOKIE,
+  cookieOptions,
+  signOrderAccessToken,
+} from "@/lib/auth/session";
 import { razorpayProvider } from "@/lib/payments/razorpay";
-import { sendOrderConfirmationEmail } from "@/lib/services/email";
+import {
+  markRazorpayPaymentAuthorized,
+  markRazorpayPaymentCaptured,
+  markRazorpayPaymentFailed,
+} from "@/lib/services/orders";
 import { apiError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 
@@ -16,8 +25,14 @@ const verifySchema = z.object({
 export async function POST(request: Request) {
   if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return apiError("Invalid JSON request body.", 400);
+  }
+
+  try {
     const parsed = verifySchema.safeParse(body);
     if (!parsed.success) {
       return apiError("Missing Razorpay payment verification parameters.", 400);
@@ -33,105 +48,121 @@ export async function POST(request: Request) {
       include: { order: { include: { items: true } } },
     });
 
-    if (!payment) {
+    if (!payment || !payment.order) {
       return apiError("Matching payment record not found.", 404);
     }
 
-    if (payment.status === "CAPTURED") {
-      return NextResponse.json({ ok: true, order: payment.order, alreadyVerified: true });
+    if (payment.currency.toUpperCase() !== "INR") {
+      return apiError("Unsupported payment currency.", 400);
     }
 
-    let isValid = await razorpayProvider.verifySignatureAsync({
+    const orderAccessToken = await signOrderAccessToken({
+      orderId: payment.order.id,
+      orderNumber: payment.order.orderNumber,
+    });
+
+    if (payment.status === "CAPTURED") {
+      const capturedRes = await markRazorpayPaymentCaptured({
+        orderId,
+        providerOrderId: razorpay_order_id,
+        providerPaymentId: payment.providerPaymentId || razorpay_payment_id,
+        providerSignature: payment.providerSignature || razorpay_signature,
+        source: "razorpay-verify",
+      });
+      const res = NextResponse.json({
+        ok: true,
+        order: capturedRes.order ?? payment.order,
+        alreadyVerified: true,
+        cartClearedVariantIds: payment.order.items.map((it) => it.variantId),
+        orderAccessToken,
+      });
+      res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
+      return res;
+    }
+
+    const expectedPaise = Math.round(payment.amount * 100);
+    let signatureValid = await razorpayProvider.verifySignatureAsync({
       providerOrderId: razorpay_order_id,
       providerPaymentId: razorpay_payment_id,
       providerSignature: razorpay_signature,
     });
 
-    if (!isValid) {
-      isValid = await razorpayProvider.verifyCapturedPaymentFromApi({
-        providerOrderId: razorpay_order_id,
-        providerPaymentId: razorpay_payment_id,
-        expectedAmountInPaise: Math.round(payment.amount * 100),
-      });
+    let gatewaySnapshot = null;
+    if (!signatureValid) {
+      gatewaySnapshot = await razorpayProvider.fetchPaymentFromApi(razorpay_payment_id);
+      if (
+        gatewaySnapshot &&
+        gatewaySnapshot.id === razorpay_payment_id &&
+        gatewaySnapshot.orderId === razorpay_order_id &&
+        gatewaySnapshot.currency === "INR" &&
+        gatewaySnapshot.amountInPaise >= expectedPaise &&
+        gatewaySnapshot.status === "captured" &&
+        gatewaySnapshot.captured
+      ) {
+        signatureValid = true;
+      }
     }
 
-    if (!isValid) {
-      await prisma.$transaction(
-        async (tx) => {
-          const now = new Date();
-          await tx.payment.update({
-            where: { id: payment.id },
-            data: {
-              status: "FAILED",
-              failureReason: "Signature verification failed",
-              providerPaymentId: razorpay_payment_id,
-            },
-          });
-          await tx.order.update({
-            where: { id: orderId },
-            data: {
-              paymentStatus: "FAILED",
-              statusHistory: {
-                push: {
-                  status: "PAYMENT_FAILED",
-                  note: "Razorpay signature verification failed.",
-                  updatedBy: "system",
-                  createdAt: now,
-                },
-              },
-            },
-          });
-        },
-        { maxWait: 10000, timeout: 20000 },
-      );
+    if (!signatureValid) {
+      // If payment is authorized at Razorpay (awaiting capture), keep pending instead of rejecting as failed
+      if (
+        gatewaySnapshot &&
+        gatewaySnapshot.id === razorpay_payment_id &&
+        gatewaySnapshot.orderId === razorpay_order_id &&
+        gatewaySnapshot.currency === "INR" &&
+        gatewaySnapshot.amountInPaise >= expectedPaise &&
+        gatewaySnapshot.status === "authorized"
+      ) {
+        const authOrder = await markRazorpayPaymentAuthorized({
+          orderId,
+          providerOrderId: razorpay_order_id,
+          providerPaymentId: razorpay_payment_id,
+          source: "razorpay-verify",
+          rawPayload: { gatewayPayment: gatewaySnapshot },
+        });
+        const res = NextResponse.json(
+          {
+            ok: true,
+            pendingCapture: true,
+            order: authOrder ?? payment.order,
+            orderAccessToken,
+          },
+          { status: 202 },
+        );
+        res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
+        return res;
+      }
+
+      await markRazorpayPaymentFailed({
+        orderId,
+        providerOrderId: razorpay_order_id,
+        providerPaymentId: razorpay_payment_id,
+        reason: "Razorpay signature verification failed.",
+        source: "razorpay-verify",
+        restoreInventory: false,
+      });
+
       return apiError("Payment signature verification failed.", 400);
     }
 
-    const updatedOrder = await prisma.$transaction(
-      async (tx) => {
-        const now = new Date();
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "CAPTURED",
-            providerPaymentId: razorpay_payment_id,
-            providerSignature: razorpay_signature,
-          },
-        });
+    const result = await markRazorpayPaymentCaptured({
+      orderId,
+      providerOrderId: razorpay_order_id,
+      providerPaymentId: razorpay_payment_id,
+      providerSignature: razorpay_signature,
+      source: "razorpay-verify",
+      ...(gatewaySnapshot ? { rawPayload: { gatewayPayment: gatewaySnapshot } } : {}),
+    });
 
-        return tx.order.update({
-          where: { id: orderId },
-          data: {
-            paymentStatus: "CAPTURED",
-            fulfillmentStatus: "CONFIRMED",
-            reservedUntil: null,
-            statusHistory: {
-              push: {
-                status: "CONFIRMED",
-                note: `Payment verified via Razorpay (${razorpay_payment_id}).`,
-                updatedBy: "razorpay-verify",
-                createdAt: now,
-              },
-            },
-          },
-          include: { items: true },
-        });
-      },
-      { maxWait: 10000, timeout: 20000 },
-    );
-
-    if (updatedOrder) {
-      await sendOrderConfirmationEmail({
-        orderNumber: updatedOrder.orderNumber,
-        guestName: updatedOrder.guestName,
-        guestEmail: updatedOrder.guestEmail,
-        totalAmount: updatedOrder.totalAmount,
-        paymentMethod: updatedOrder.paymentMethod,
-        items: updatedOrder.items,
-      });
-    }
-
-    return NextResponse.json({ ok: true, order: updatedOrder });
+    const verifiedOrder = result.order ?? payment.order;
+    const res = NextResponse.json({
+      ok: true,
+      order: verifiedOrder,
+      cartClearedVariantIds: verifiedOrder.items.map((it) => it.variantId),
+      orderAccessToken,
+    });
+    res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
+    return res;
   } catch (err) {
     return apiError(err instanceof Error ? err.message : "Payment verification failed", 500);
   }

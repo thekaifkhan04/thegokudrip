@@ -60,10 +60,16 @@ export async function GET() {
     return res;
   }
 
-  const cart = await findCart(session?.sub ?? null, guestId);
-  const res = NextResponse.json({ ok: true, cart });
-  res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
-  return res;
+  try {
+    const cart = await findCart(session?.sub ?? null, guestId);
+    const res = NextResponse.json({ ok: true, cart });
+    res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
+    return res;
+  } catch {
+    const res = NextResponse.json({ ok: true, cart: null });
+    res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
+    return res;
+  }
 }
 
 export async function POST(request: Request) {

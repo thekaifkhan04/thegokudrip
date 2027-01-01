@@ -21,10 +21,16 @@ export default function TrackOrderPage() {
   const [orderNumber, setOrderNumber] = useState("");
 
   useEffect(() => {
+    let active = true;
     const param = new URLSearchParams(window.location.search).get("orderNumber");
     if (param) {
-      setOrderNumber(param.trim().toUpperCase());
+      Promise.resolve().then(() => {
+        if (active) setOrderNumber(param.trim().toUpperCase());
+      });
     }
+    return () => {
+      active = false;
+    };
   }, []);
   const [email, setEmail] = useState("");
   const [order, setOrder] = useState<TrackedOrder | null>(null);

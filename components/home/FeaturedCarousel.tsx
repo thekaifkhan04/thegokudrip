@@ -294,8 +294,13 @@ export function FeaturedCarousel({
           { signal: controller.signal },
         );
         const data = await res.json();
-        if (data?.ok && Array.isArray(data.items)) {
-          setSearchResults(data.items);
+        const items = Array.isArray(data?.products)
+          ? data.products
+          : Array.isArray(data?.items)
+            ? data.items
+            : null;
+        if (data?.ok && items) {
+          setSearchResults(items);
         }
       } catch {
         // Ignore aborted requests

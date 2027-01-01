@@ -8,6 +8,7 @@ export const CUSTOMER_COOKIE = "tgd_customer_session";
 export const ADMIN_COOKIE = "tgd_admin_session";
 export const GUEST_CART_COOKIE = "tgd_guest_session";
 export const OAUTH_STATE_COOKIE = "tgd_oauth_state";
+export const ORDER_ACCESS_COOKIE = "tgd_order_access";
 
 const ephemeralSecret = crypto.randomBytes(32).toString("hex");
 
@@ -79,9 +80,33 @@ export async function verifyAdminToken(token: string): Promise<AdminTokenPayload
   }
 }
 
-export async function getCustomerSession(): Promise<CustomerTokenPayload | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(CUSTOMER_COOKIE)?.value;
+export async function readCookieValue(
+  name: string,
+  request?: Request,
+): Promise<string | undefined> {
+  try {
+    const cookieStore = await cookies();
+    const val = cookieStore.get(name)?.value;
+    if (val !== undefined) return val;
+  } catch {
+    // Fallback when invoked outside Next.js AsyncLocalStorage request scope (e.g., node:test)
+  }
+
+  const rawHeader = request?.headers.get("cookie");
+  if (!rawHeader) return undefined;
+  for (const part of rawHeader.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(eqIdx + 1).trim());
+    }
+  }
+  return undefined;
+}
+
+export async function getCustomerSession(request?: Request): Promise<CustomerTokenPayload | null> {
+  const token = await readCookieValue(CUSTOMER_COOKIE, request);
   if (!token) return null;
   const decoded = await verifyCustomerToken(token);
   if (!decoded) return null;
@@ -172,4 +197,39 @@ export function cookieOptions(maxAgeSeconds: number) {
     path: "/",
     maxAge: maxAgeSeconds,
   };
+}
+
+export interface OrderAccessTokenPayload {
+  orderId: string;
+  orderNumber: string;
+  type: "order_access";
+}
+
+export async function signOrderAccessToken(payload: {
+  orderId: string;
+  orderNumber: string;
+}): Promise<string> {
+  return new SignJWT({ ...payload, type: "order_access" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("24h")
+    .sign(getSecretKey("AUTH_SECRET"));
+}
+
+export async function verifyOrderAccessToken(
+  token: string,
+): Promise<OrderAccessTokenPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey("AUTH_SECRET"));
+    if (
+      payload.type !== "order_access" ||
+      typeof payload.orderId !== "string" ||
+      typeof payload.orderNumber !== "string"
+    ) {
+      return null;
+    }
+    return payload as unknown as OrderAccessTokenPayload;
+  } catch {
+    return null;
+  }
 }

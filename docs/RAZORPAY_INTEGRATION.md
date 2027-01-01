@@ -22,15 +22,16 @@ RAZORPAY_WEBHOOK_SECRET=xxxxxxxxxxxxxxxxxxxxxx
 | Purpose | Route |
 |---|---|
 | Create order & initiate Razorpay order | `POST /api/checkout/orders` |
-| Verify payment signature (HMAC-SHA256) | `POST /api/payments/razorpay/verify` |
+| Verify payment signature (HMAC-SHA256 + API fallback) | `POST /api/payments/razorpay/verify` |
+| Reconcile & poll order payment status | `GET / POST /api/checkout/orders/status` |
 | Razorpay webhook listener (raw body HMAC) | `POST /api/payments/razorpay/webhook` |
 
 ### Webhook Setup in Razorpay Dashboard
 
 1. Open Razorpay Dashboard → **Developers → Webhooks**.
-2. Set Webhook URL to: `https://www.thegokudrip.com/api/payments/razorpay/webhook`
+2. Set Webhook URL to: `https://thegokudrip.com/api/payments/razorpay/webhook`
 3. Set a strong Webhook Secret and copy it to `RAZORPAY_WEBHOOK_SECRET`.
-4. Subscribe to events: `payment.captured`, `payment.failed`, `refund.processed`.
+4. Subscribe to events: `payment.authorized`, `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`, `refund.failed`.
 
 ## 3. Merchant Verification Checklist
 

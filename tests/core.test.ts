@@ -22,6 +22,7 @@ import {
   detectMediaKind,
   isTransparentCutoutUrl,
 } from "../lib/utils/media";
+import { getProductBySlug, queryShopProducts } from "../lib/services/storefront";
 import { isValidObjectId } from "../lib/utils/object-id";
 import {
   isDatabaseConnectionError,
@@ -208,9 +209,29 @@ test("media utility detects image, GIF, and video URLs accurately", () => {
 
   assert.equal(canUseNextImage("/images/products/goku-ronin-tee.webp"), true);
   assert.equal(canUseNextImage("https://res.cloudinary.com/demo/image/upload/v1/sample.jpg"), true);
+  assert.equal(canUseNextImage("https://thegokudrip.com/images/hero/hero-1.jpg"), true);
+  assert.equal(canUseNextImage("https://www.thegokudrip.com/images/hero/hero-1.jpg"), true);
   assert.equal(canUseNextImage("https://images.unsplash.com/photo-123.jpg"), false);
   assert.equal(canUseNextImage("/uploads/tgd-carousel/anim.gif"), false);
   assert.equal(canUseNextImage("/uploads/tgd-carousel/reel.mp4"), false);
+});
+
+test("storefront catalog and product queries fall back cleanly when DATABASE_URL is absent", async () => {
+  const prevDbUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+
+  try {
+    const shop = await queryShopProducts({ limit: 4 });
+    assert.ok(shop.products.length > 0);
+    assert.ok(shop.categories.length > 0);
+
+    const detail = await getProductBySlug(shop.products[0].slug);
+    assert.ok(detail);
+    assert.equal(detail.product.slug, shop.products[0].slug);
+  } finally {
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
 });
 
 test("isValidObjectId and calculateOrderQuote reject preview IDs cleanly", async () => {

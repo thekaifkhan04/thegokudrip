@@ -48,6 +48,7 @@ interface StoreContextValue {
   addToCart: (item: CartBagItem, openDrawer?: boolean) => void;
   updateQuantity: (variantId: string, quantity: number) => void;
   removeFromCart: (variantId: string) => void;
+  removePurchasedItems: (variantIds: string[]) => void;
   clearCart: () => void;
   toggleWishlist: (productId: string, productName?: string) => void;
   isWishlisted: (productId: string) => boolean;
@@ -121,6 +122,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {});
+
+    // Reconcile any interrupted checkout (e.g. browser closed during Razorpay UPI/3DS)
+    try {
+      const pendingRaw = window.sessionStorage.getItem("tgd_pending_checkout");
+      if (pendingRaw) {
+        const pending = JSON.parse(pendingRaw) as {
+          orderNumber?: string;
+          token?: string;
+          variantIds?: string[];
+        };
+        if (pending?.orderNumber) {
+          const qs = new URLSearchParams({
+            orderNumber: pending.orderNumber,
+            reconcile: "1",
+            ...(pending.token ? { token: pending.token } : {}),
+          });
+          fetch(`/api/checkout/orders/status?${qs.toString()}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              if (!active || !data?.ok || !data.order) return;
+              const paid =
+                data.order.paymentStatus === "CAPTURED" ||
+                (data.order.paymentMethod === "COD" &&
+                  data.order.fulfillmentStatus !== "CANCELLED");
+              if (paid) {
+                const purchasedIds = Array.isArray(data.order.items)
+                  ? data.order.items.map((it: { variantId: string }) => it.variantId)
+                  : pending.variantIds || [];
+                const purchasedSet = new Set(purchasedIds);
+                setCart((prev) => {
+                  const remaining = prev.filter((item) => !purchasedSet.has(item.variantId));
+                  if (remaining.length === 0) setCouponCode("");
+                  return remaining;
+                });
+                window.sessionStorage.removeItem("tgd_pending_checkout");
+                window.sessionStorage.removeItem("tgd_checkout_idempotency");
+              } else if (
+                data.order.paymentStatus === "FAILED" ||
+                data.order.fulfillmentStatus === "CANCELLED"
+              ) {
+                window.sessionStorage.removeItem("tgd_pending_checkout");
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // ignore invalid sessionStorage
+    }
 
     return () => {
       active = false;
@@ -266,6 +316,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCart((prev) => prev.filter((p) => p.variantId !== variantId));
   }, []);
 
+  const removePurchasedItems = useCallback((variantIds: string[]) => {
+    if (!variantIds.length) return;
+    const purchasedSet = new Set(variantIds);
+    setCart((prev) => {
+      const remaining = prev.filter((p) => !purchasedSet.has(p.variantId));
+      if (remaining.length === 0) {
+        setCouponCode("");
+      }
+      return remaining;
+    });
+  }, []);
+
   const clearCart = useCallback(() => {
     setCart([]);
     setCouponCode("");
@@ -331,6 +393,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addToCart,
     updateQuantity,
     removeFromCart,
+    removePurchasedItems,
     clearCart,
     toggleWishlist,
     isWishlisted,

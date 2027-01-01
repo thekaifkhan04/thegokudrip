@@ -6,6 +6,7 @@ const GIF_URL_PATTERN = /\.gif($|[?#])/i;
 const PNG_URL_PATTERN = /\.png($|[?#])/i;
 const ALLOWED_NEXT_IMAGE_HOSTS = new Set([
   "res.cloudinary.com",
+  "thegokudrip.com",
   "www.thegokudrip.com",
 ]);
 

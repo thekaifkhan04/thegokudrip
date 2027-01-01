@@ -24,13 +24,19 @@ export async function GET() {
     return res;
   }
 
-  const wishlist = await prisma.wishlist.findFirst({
-    where: session ? { userId: session.sub } : { sessionId: guestId },
-  });
+  try {
+    const wishlist = await prisma.wishlist.findFirst({
+      where: session ? { userId: session.sub } : { sessionId: guestId },
+    });
 
-  const res = NextResponse.json({ ok: true, productIds: wishlist?.productIds ?? [] });
-  res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
-  return res;
+    const res = NextResponse.json({ ok: true, productIds: wishlist?.productIds ?? [] });
+    res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
+    return res;
+  } catch {
+    const res = NextResponse.json({ ok: true, productIds: [] });
+    res.cookies.set(GUEST_CART_COOKIE, guestId, cookieOptions(60 * 60 * 24 * 30));
+    return res;
+  }
 }
 
 export async function POST(request: Request) {
