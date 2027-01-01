@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { PublicSiteSettings } from "@/lib/services/storefront";
 import { Navbar } from "./Navbar";
@@ -12,11 +11,11 @@ interface NavLinkItem {
 }
 
 /**
- * On the homepage ("/"), keeps the standard Navbar hidden while the full-screen hero
- * is in view and slides it in at the top as soon as the next section (#tgd-post-hero)
- * touches the top of the viewport. On all other routes, renders Navbar normally.
+ * Rendered exclusively on the homepage ("/") route group.
+ * Never renders inline at the top of the document; only slides in as a fixed bar
+ * once the visitor actually scrolls past the full-screen Hero onto #tgd-post-hero.
  */
-export function ConditionalNavbar({
+export function HomeScrollNavbar({
   settings,
   categories,
   collections,
@@ -25,29 +24,27 @@ export function ConditionalNavbar({
   categories: NavLinkItem[];
   collections: NavLinkItem[];
 }) {
-  const pathname = usePathname();
   const prefersReducedMotion = useReducedMotion();
-  const isHome = pathname === "/";
   const [showOnHome, setShowOnHome] = useState(false);
 
   useEffect(() => {
-    if (!isHome) {
-      Promise.resolve().then(() => setShowOnHome(false));
-      return;
-    }
-
     let rafId = 0;
     const checkPosition = () => {
       rafId = 0;
       const target = document.getElementById("tgd-post-hero");
       const campaign = document.getElementById("tgd-campaign-cta");
       if (!target) {
-        setShowOnHome(window.scrollY > window.innerHeight - 10);
+        setShowOnHome(false);
         return;
       }
-      const postHeroAtTop = target.getBoundingClientRect().top <= 2;
+
+      const rectTop = target.getBoundingClientRect().top;
+      const targetDocTop = rectTop + window.scrollY;
+      // Guarantee header never appears at scrollY === 0 or if hero hasn't laid out yet
+      const scrolledPastHero = targetDocTop > 200 && window.scrollY >= targetDocTop - 8;
+      const postHeroAtTop = rectTop <= 2;
       const campaignAtTop = campaign ? campaign.getBoundingClientRect().top <= 64 : false;
-      setShowOnHome(postHeroAtTop && !campaignAtTop);
+      setShowOnHome(scrolledPastHero && postHeroAtTop && !campaignAtTop);
     };
 
     const scheduleCheck = () => {
@@ -64,17 +61,7 @@ export function ConditionalNavbar({
       window.removeEventListener("scroll", scheduleCheck);
       window.removeEventListener("resize", scheduleCheck);
     };
-  }, [isHome]);
-
-  if (!isHome) {
-    return (
-      <Navbar
-        settings={settings}
-        categories={categories}
-        collections={collections}
-      />
-    );
-  }
+  }, []);
 
   return (
     <AnimatePresence>
@@ -97,3 +84,5 @@ export function ConditionalNavbar({
     </AnimatePresence>
   );
 }
+
+export const ConditionalNavbar = HomeScrollNavbar;
