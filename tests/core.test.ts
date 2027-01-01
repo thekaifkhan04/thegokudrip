@@ -132,6 +132,13 @@ test("Razorpay signature and webhook HMAC verification", () => {
   process.env.RAZORPAY_MODE = "live";
   assert.equal(provider.isEnabled(), false);
 
+  // Test mode guard must reject unrecognized/placeholder or live keys
+  process.env.RAZORPAY_MODE = "test";
+  process.env.RAZORPAY_KEY_ID = "placeholder_not_a_key";
+  assert.equal(provider.isEnabled(), false);
+  process.env.RAZORPAY_KEY_ID = "rzp_live_mismatch123";
+  assert.equal(provider.isEnabled(), false);
+
   if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
   else process.env.RAZORPAY_KEY_SECRET = prevSecret;
   if (prevWebhook === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
