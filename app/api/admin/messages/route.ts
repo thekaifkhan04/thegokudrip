@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
 import { sendContactReplyEmail } from "@/lib/services/email";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
@@ -23,7 +22,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN", "CUSTOMER_SUPPORT"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = (await request.json()) as { id?: string; status?: string; adminReply?: string };
@@ -37,22 +36,24 @@ export async function PATCH(request: Request) {
       },
     });
 
-    await recordAdminAudit({
-      admin,
-      action: "CONTACT_MESSAGE_UPDATE",
-      entityType: "ContactMessage",
-      entityId: updated.id,
-      summary: `Updated support ticket from ${updated.email} to ${updated.status}`,
-      request,
-    });
-
     if (body.adminReply?.trim()) {
-      await sendContactReplyEmail({
+      const replyPayload = {
         name: updated.name,
         email: updated.email,
         subject: updated.subject,
         replyText: body.adminReply.trim(),
-      });
+      };
+      try {
+        after(async () => {
+          try {
+            await sendContactReplyEmail(replyPayload);
+          } catch (err) {
+            console.error("Deferred contact reply email failed:", err);
+          }
+        });
+      } catch {
+        void sendContactReplyEmail(replyPayload).catch(() => undefined);
+      }
     }
 
     return NextResponse.json({ ok: true, message: updated });

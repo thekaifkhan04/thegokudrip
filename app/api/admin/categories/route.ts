@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { slugify } from "@/lib/utils/format";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -35,7 +35,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -53,14 +53,6 @@ export async function POST(request: Request) {
         isActive: parsed.data.isActive,
       },
     });
-    await recordAdminAudit({
-      admin,
-      action: "CATEGORY_CREATE",
-      entityType: "Category",
-      entityId: category.id,
-      summary: `Created category ${category.name}`,
-      request,
-    });
     revalidateStorefront();
     return NextResponse.json({ ok: true, category }, { status: 201 });
   } catch (err) {
@@ -70,7 +62,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -89,14 +81,6 @@ export async function PATCH(request: Request) {
         sortOrder: parsed.data.sortOrder,
         isActive: parsed.data.isActive,
       },
-    });
-    await recordAdminAudit({
-      admin,
-      action: "CATEGORY_UPDATE",
-      entityType: "Category",
-      entityId: category.id,
-      summary: `Updated category ${category.name}`,
-      request,
     });
     revalidateStorefront();
     return NextResponse.json({ ok: true, category });
@@ -120,7 +104,7 @@ export async function DELETE(request: Request) {
         where: { id },
         data: { isActive: false },
       });
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "CATEGORY_ARCHIVE",
         entityType: "Category",
@@ -133,7 +117,7 @@ export async function DELETE(request: Request) {
     }
 
     await prisma.category.delete({ where: { id } });
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "CATEGORY_DELETE",
       entityType: "Category",

@@ -3,7 +3,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { productUpsertSchema } from "@/lib/validations/schemas";
 import { slugify } from "@/lib/utils/format";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -13,7 +13,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const { id } = await context.params;
@@ -27,51 +27,63 @@ export async function PATCH(
     const data = parsed.data;
     const slug = slugify(data.slug || data.name);
 
-    await prisma.productImage.deleteMany({ where: { productId: id } });
+    const [, existingVariants] = await Promise.all([
+      prisma.productImage.deleteMany({ where: { productId: id } }),
+      prisma.productVariant.findMany({ where: { productId: id } }),
+    ]);
 
-    const existingVariants = await prisma.productVariant.findMany({ where: { productId: id } });
     const existingIds = new Set(existingVariants.map((v) => v.id));
     const incomingIds = new Set(data.variants.map((v) => v.id).filter(Boolean) as string[]);
 
+    const variantOps: Promise<unknown>[] = [];
+
     // Soft-deactivate variants removed in edit rather than breaking historical OrderItem links
     for (const old of existingVariants) {
-      if (!incomingIds.has(old.id)) {
-        await prisma.productVariant.update({
-          where: { id: old.id },
-          data: { isActive: false },
-        });
+      if (!incomingIds.has(old.id) && old.isActive) {
+        variantOps.push(
+          prisma.productVariant.update({
+            where: { id: old.id },
+            data: { isActive: false },
+          }),
+        );
       }
     }
 
     for (const v of data.variants) {
       if (v.id && existingIds.has(v.id)) {
-        await prisma.productVariant.update({
-          where: { id: v.id },
-          data: {
-            size: v.size,
-            color: v.color,
-            colorHex: v.colorHex ?? null,
-            sku: v.sku.toUpperCase(),
-            stock: v.stock,
-            priceOverride: v.priceOverride ?? null,
-            isActive: v.isActive,
-          },
-        });
+        variantOps.push(
+          prisma.productVariant.update({
+            where: { id: v.id },
+            data: {
+              size: v.size,
+              color: v.color,
+              colorHex: v.colorHex ?? null,
+              sku: v.sku.toUpperCase(),
+              stock: v.stock,
+              priceOverride: v.priceOverride ?? null,
+              isActive: v.isActive,
+            },
+          }),
+        );
       } else {
-        await prisma.productVariant.create({
-          data: {
-            productId: id,
-            size: v.size,
-            color: v.color,
-            colorHex: v.colorHex ?? null,
-            sku: v.sku.toUpperCase(),
-            stock: v.stock,
-            priceOverride: v.priceOverride ?? null,
-            isActive: v.isActive,
-          },
-        });
+        variantOps.push(
+          prisma.productVariant.create({
+            data: {
+              productId: id,
+              size: v.size,
+              color: v.color,
+              colorHex: v.colorHex ?? null,
+              sku: v.sku.toUpperCase(),
+              stock: v.stock,
+              priceOverride: v.priceOverride ?? null,
+              isActive: v.isActive,
+            },
+          }),
+        );
       }
     }
+
+    await Promise.all(variantOps);
 
     const updated = await prisma.product.update({
       where: { id },
@@ -120,15 +132,6 @@ export async function PATCH(
       },
     });
 
-    await recordAdminAudit({
-      admin,
-      action: "PRODUCT_UPDATE",
-      entityType: "Product",
-      entityId: updated.id,
-      summary: `Updated product ${updated.name} (${updated.sku})`,
-      request,
-    });
-
     revalidateStorefront([
       `/product/${updated.slug}`,
       ...updated.collectionSlugs.map((c) => `/collections/${c}`),
@@ -159,7 +162,7 @@ export async function DELETE(
           where: { id },
           data: { isActive: false },
         });
-        await recordAdminAudit({
+        scheduleAdminAudit({
           admin,
           action: "PRODUCT_ARCHIVE",
           entityType: "Product",
@@ -176,7 +179,7 @@ export async function DELETE(
         });
       }
       await prisma.product.delete({ where: { id } });
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "PRODUCT_DELETE",
         entityType: "Product",
@@ -192,7 +195,7 @@ export async function DELETE(
       where: { id },
       data: { isActive: false },
     });
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "PRODUCT_ARCHIVE",
       entityType: "Product",

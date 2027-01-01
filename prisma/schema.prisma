@@ -214,6 +214,7 @@ model AdminAuditLog {
 
   @@index([adminId])
   @@index([entityType, entityId])
+  @@index([action, createdAt])
   @@index([createdAt])
 }
 
@@ -322,6 +323,7 @@ model ProductVariant {
   inventoryLogs InventoryLog[]
 
   @@index([productId])
+  @@index([isActive, stock])
 }
 
 model InventoryLog {
@@ -443,6 +445,8 @@ model Order {
   @@index([createdAt])
   @@index([reservedUntil])
   @@index([idempotencyKey])
+  @@index([fulfillmentStatus, createdAt])
+  @@index([paymentStatus, fulfillmentStatus, createdAt])
 }
 
 model OrderItem {
@@ -506,6 +510,9 @@ model Coupon {
   isActive              Boolean    @default(true)
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
+
+  @@index([isActive, createdAt])
+  @@index([createdAt])
 }
 
 model Review {

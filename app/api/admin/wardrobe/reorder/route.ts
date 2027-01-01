@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -21,7 +20,7 @@ const reorderSchema = z.object({
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -43,14 +42,6 @@ export async function PATCH(request: Request) {
         }),
       ),
     );
-
-    await recordAdminAudit({
-      admin,
-      action: "WARDROBE_REORDER",
-      entityType: "Product",
-      summary: `Reordered ${parsed.data.items.length} wardrobe items`,
-      request,
-    });
 
     revalidateStorefront();
     return NextResponse.json({ ok: true });

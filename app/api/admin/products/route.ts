@@ -3,7 +3,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { productUpsertSchema } from "@/lib/validations/schemas";
 import { slugify } from "@/lib/utils/format";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
       },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "PRODUCT_CREATE",
       entityType: "Product",

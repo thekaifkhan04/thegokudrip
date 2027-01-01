@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { adminInviteSchema } from "@/lib/validations/schemas";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
@@ -82,12 +82,12 @@ export async function POST(request: Request) {
       },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin: actor,
       action: "ADMIN_ALLOWLIST_UPSERT",
       entityType: "AdminUser",
       entityId: admin.id,
-      summary: `Authorized OAuth admin ${admin.email} as ${admin.role}`,
+      summary: `Authorized admin ${admin.email} as ${admin.role}`,
       metadata: { email: admin.email, role: admin.role },
       request,
     });
@@ -135,7 +135,7 @@ export async function PATCH(request: Request) {
       },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin: actor,
       action: "ADMIN_ALLOWLIST_UPDATE",
       entityType: "AdminUser",
@@ -167,12 +167,12 @@ export async function DELETE(request: Request) {
       select: { id: true, email: true, role: true },
     });
 
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin: actor,
       action: "ADMIN_ALLOWLIST_REMOVE",
       entityType: "AdminUser",
       entityId: deleted.id,
-      summary: `Removed admin allowlist access for ${deleted.email}`,
+      summary: `Removed admin access for ${deleted.email}`,
       metadata: { email: deleted.email },
       request,
     });

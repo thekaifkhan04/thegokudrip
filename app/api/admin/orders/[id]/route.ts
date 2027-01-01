@@ -1,16 +1,31 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { razorpayProvider } from "@/lib/payments/razorpay";
 import { restoreOrderInventory } from "@/lib/services/inventory";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import {
   sendOrderShippedEmail,
   sendRefundNotificationEmail,
 } from "@/lib/services/email";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
+import { revalidateStorefront } from "@/lib/utils/revalidate";
+
+function runDeferred(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      try {
+        await task();
+      } catch (err) {
+        console.error("Deferred order notification failed:", err);
+      }
+    });
+  } catch {
+    void task().catch(() => undefined);
+  }
+}
 
 const orderUpdateSchema = z.object({
   action: z.enum(["UPDATE_FULFILLMENT", "CANCEL_ORDER", "HANDLE_RETURN", "RECORD_REFUND"]),
@@ -85,7 +100,7 @@ export async function PATCH(
         include: { items: true, payments: true, returnRequests: true, refunds: true },
       });
 
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "ORDER_FULFILLMENT_UPDATE",
         entityType: "Order",
@@ -100,13 +115,15 @@ export async function PATCH(
       });
 
       if (nextStatus === "SHIPPED" && order.fulfillmentStatus !== "SHIPPED") {
-        await sendOrderShippedEmail({
-          orderNumber: updated.orderNumber,
-          guestName: updated.guestName,
-          guestEmail: updated.guestEmail,
-          courierName: updated.courierName,
-          trackingNumber: updated.trackingNumber,
-        });
+        runDeferred(() =>
+          sendOrderShippedEmail({
+            orderNumber: updated.orderNumber,
+            guestName: updated.guestName,
+            guestEmail: updated.guestEmail,
+            courierName: updated.courierName,
+            trackingNumber: updated.trackingNumber,
+          }),
+        );
       }
 
       return NextResponse.json({ ok: true, order: updated });
@@ -130,7 +147,7 @@ export async function PATCH(
         include: { items: true, payments: true, returnRequests: true, refunds: true },
       });
 
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "ORDER_CANCEL",
         entityType: "Order",
@@ -140,6 +157,7 @@ export async function PATCH(
         request,
       });
 
+      revalidateStorefront();
       return NextResponse.json({ ok: true, order: updated });
     }
 
@@ -175,7 +193,7 @@ export async function PATCH(
         include: { items: true, payments: true, returnRequests: true, refunds: true },
       });
 
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "ORDER_RETURN_DECISION",
         entityType: "ReturnRequest",
@@ -267,7 +285,7 @@ export async function PATCH(
         include: { items: true, payments: true, returnRequests: true, refunds: true },
       });
 
-      await recordAdminAudit({
+      scheduleAdminAudit({
         admin,
         action: "ORDER_REFUND_RECORD",
         entityType: "Order",
@@ -277,13 +295,15 @@ export async function PATCH(
         request,
       });
 
-      await sendRefundNotificationEmail({
-        orderNumber: updated.orderNumber,
-        guestName: updated.guestName,
-        guestEmail: updated.guestEmail,
-        refundAmount: amount,
-        reason: data.refundReason || "Approved refund",
-      });
+      runDeferred(() =>
+        sendRefundNotificationEmail({
+          orderNumber: updated.orderNumber,
+          guestName: updated.guestName,
+          guestEmail: updated.guestEmail,
+          refundAmount: amount,
+          reason: data.refundReason || "Approved refund",
+        }),
+      );
 
       return NextResponse.json({ ok: true, order: updated });
     }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { requireAdminSession } from "@/lib/auth/session";
 import { slugify } from "@/lib/utils/format";
-import { recordAdminAudit } from "@/lib/services/audit";
+import { scheduleAdminAudit } from "@/lib/services/audit";
 import { apiError, handleAdminError } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/object-id";
 import { revalidateStorefront } from "@/lib/utils/revalidate";
@@ -32,7 +32,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -50,14 +50,6 @@ export async function POST(request: Request) {
         isActive: parsed.data.isActive,
       },
     });
-    await recordAdminAudit({
-      admin,
-      action: "COLLECTION_CREATE",
-      entityType: "Collection",
-      entityId: collection.id,
-      summary: `Created collection ${collection.name}`,
-      request,
-    });
     revalidateStorefront([`/collections/${collection.slug}`]);
     return NextResponse.json({ ok: true, collection }, { status: 201 });
   } catch (err) {
@@ -67,7 +59,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
+    await requireAdminSession(["SUPER_ADMIN", "ADMIN"]);
     if (!isDatabaseConfigured()) return apiError("Database is not configured.", 503);
 
     const body = await request.json();
@@ -88,14 +80,6 @@ export async function PATCH(request: Request) {
         isActive: parsed.data.isActive,
       },
     });
-    await recordAdminAudit({
-      admin,
-      action: "COLLECTION_UPDATE",
-      entityType: "Collection",
-      entityId: collection.id,
-      summary: `Updated collection ${collection.name}`,
-      request,
-    });
     revalidateStorefront([`/collections/${collection.slug}`]);
     return NextResponse.json({ ok: true, collection });
   } catch (err) {
@@ -110,7 +94,7 @@ export async function DELETE(request: Request) {
     const id = new URL(request.url).searchParams.get("id");
     if (!id || !isValidObjectId(id)) return apiError("Valid collection id required.", 400);
     await prisma.collection.delete({ where: { id } });
-    await recordAdminAudit({
+    scheduleAdminAudit({
       admin,
       action: "COLLECTION_DELETE",
       entityType: "Collection",

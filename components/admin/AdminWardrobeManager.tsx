@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { ArrowDown, ArrowUp, GripVertical, UploadCloud } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Loader2, UploadCloud } from "lucide-react";
 import type {
   AdminProduct,
   GarmentTypeOption,
@@ -14,11 +14,19 @@ export function AdminWardrobeManager({
   wardrobeTitle,
   wardrobeSubtitle,
   onReload,
+  onProductUpdated,
+  onWardrobeReordered,
+  onSettingsSaved,
 }: {
   products: AdminProduct[];
   wardrobeTitle: string;
   wardrobeSubtitle: string;
   onReload: () => Promise<void>;
+  onProductUpdated?: (product: AdminProduct) => void;
+  onWardrobeReordered?: (
+    items: { id: string; wardrobeOrder: number; isWardrobeItem?: boolean }[],
+  ) => void;
+  onSettingsSaved?: (settings: Record<string, unknown>) => void;
 }) {
   const [title, setTitle] = useState(wardrobeTitle);
   const [subtitle, setSubtitle] = useState(wardrobeSubtitle);
@@ -35,18 +43,25 @@ export function AdminWardrobeManager({
     items: { id: string; wardrobeOrder: number; isWardrobeItem?: boolean }[],
   ) => {
     setFeedback("");
-    const res = await fetch("/api/admin/wardrobe/reorder", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setFeedback(data.error || "Failed to update wardrobe order.");
-      return;
+    onWardrobeReordered?.(items);
+    try {
+      const res = await fetch("/api/admin/wardrobe/reorder", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to update wardrobe order.");
+        await onReload();
+        return;
+      }
+      setFeedback("Wardrobe configuration synced to storefront.");
+      if (!onWardrobeReordered) await onReload();
+    } catch {
+      setFeedback("Network error syncing wardrobe order.");
+      await onReload();
     }
-    setFeedback("Wardrobe configuration synced to storefront.");
-    await onReload();
   };
 
   const moveIndex = async (fromIdx: number, toIdx: number) => {
@@ -103,16 +118,25 @@ export function AdminWardrobeManager({
       variants: p.variants,
     };
 
-    const res = await fetch(`/api/admin/products/${p.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) setFeedback(data.error || "Failed to update garment configuration.");
-    else {
-      setFeedback(`Updated "${p.name}" wardrobe settings.`);
-      await onReload();
+    try {
+      const res = await fetch(`/api/admin/products/${p.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to update garment configuration.");
+      } else {
+        setFeedback(`Updated "${p.name}" wardrobe settings.`);
+        if (onProductUpdated && data.product) {
+          onProductUpdated(data.product);
+        } else {
+          await onReload();
+        }
+      }
+    } catch {
+      setFeedback("Network error updating garment configuration.");
     }
   };
 
@@ -134,15 +158,28 @@ export function AdminWardrobeManager({
   const saveHeading = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingMeta(true);
-    const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wardrobeTitle: title, wardrobeSubtitle: subtitle }),
-    });
-    setSavingMeta(false);
-    if (res.ok) {
-      setFeedback("Wardrobe section copy updated.");
-      await onReload();
+    setFeedback("");
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wardrobeTitle: title, wardrobeSubtitle: subtitle }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to update wardrobe copy.");
+      } else {
+        setFeedback("Wardrobe section copy updated.");
+        if (onSettingsSaved && data.settings) {
+          onSettingsSaved(data.settings);
+        } else {
+          await onReload();
+        }
+      }
+    } catch {
+      setFeedback("Network error updating wardrobe copy.");
+    } finally {
+      setSavingMeta(false);
     }
   };
 
@@ -156,7 +193,13 @@ export function AdminWardrobeManager({
       </div>
 
       {feedback && (
-        <div className="rounded-none bg-[#F5F8FC] border border-[#1677FF]/30 px-4 py-3 text-xs font-medium text-[#07111F]">
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+            /fail|error/i.test(feedback)
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+          }`}
+        >
           {feedback}
         </div>
       )}
@@ -164,7 +207,7 @@ export function AdminWardrobeManager({
       {/* Wardrobe Section Heading */}
       <form
         onSubmit={saveHeading}
-        className="rounded-none bg-white border border-[#E4EAF2] p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs"
+        className="rounded-xl bg-white border border-[#E4EAF2] p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs"
       >
         <div className="md:col-span-4">
           <label className="block font-semibold mb-1.5">Wardrobe Section Title</label>
@@ -185,14 +228,15 @@ export function AdminWardrobeManager({
         <button
           type="submit"
           disabled={savingMeta}
-          className="md:col-span-2 rounded-none bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold"
+          className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1677FF] hover:bg-[#318BFF] text-white py-2.5 px-4 font-semibold transition-colors disabled:opacity-60 cursor-pointer"
         >
+          {savingMeta && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {savingMeta ? "Saving..." : "Save Copy"}
         </button>
       </form>
 
       {/* Active Wardrobe Rail Items */}
-      <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
+      <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-4">
         <h3 className="font-bold text-base">
           Active Rail Garments ({sortedWardrobe.length})
         </h3>
@@ -356,7 +400,7 @@ export function AdminWardrobeManager({
 
       {/* Add Catalog Products to Wardrobe */}
       {otherProducts.length > 0 && (
-        <div className="rounded-none bg-white border border-[#E4EAF2] p-6 space-y-4">
+        <div className="rounded-xl bg-white border border-[#E4EAF2] p-6 space-y-4">
           <h3 className="font-bold text-base">
             Add Products to Wardrobe ({otherProducts.length})
           </h3>
@@ -364,7 +408,7 @@ export function AdminWardrobeManager({
             {otherProducts.map((p) => (
               <div
                 key={p.id}
-                className="rounded-none border border-[#E4EAF2] bg-[#F5F8FC] p-3.5 flex items-center justify-between gap-3"
+                className="rounded-xl border border-[#E4EAF2] bg-[#F5F8FC] p-3.5 flex items-center justify-between gap-3"
               >
                 <span className="font-semibold truncate">{p.name}</span>
                 <button
@@ -378,7 +422,7 @@ export function AdminWardrobeManager({
                       },
                     ])
                   }
-                  className="rounded-none bg-[#1677FF] text-white px-3 py-1.5 font-semibold whitespace-nowrap hover:bg-[#318BFF]"
+                  className="rounded-lg bg-[#1677FF] text-white px-3 py-1.5 font-semibold whitespace-nowrap hover:bg-[#318BFF] transition-colors cursor-pointer"
                 >
                   Add to Rail
                 </button>
