@@ -36,6 +36,142 @@ export function mergePaymentRawPayload(
   return { ...base, ...incoming } as Prisma.InputJsonValue;
 }
 
+export interface VerifiedOrderReceipt {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  subtotal: number;
+  shippingCharge: number;
+  discountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  couponCode: string | null;
+  paymentMethod: "RAZORPAY" | "COD";
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  trackingNumber: string | null;
+  courierName: string | null;
+  shippingAddress: {
+    fullName: string;
+    email: string;
+    phone: string;
+    houseNumber: string;
+    street: string;
+    landmark?: string | null;
+    city: string;
+    state: string;
+    pinCode: string;
+  };
+  items: {
+    id: string;
+    productId: string;
+    variantId: string;
+    productName: string;
+    productSlug: string;
+    productImage: string | null;
+    size: string;
+    color: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+  }[];
+  statusHistory: {
+    status: string;
+    note?: string | null;
+    createdAt: string;
+  }[];
+  paymentRef: string | null;
+  providerOrderId: string | null;
+  paymentMode: string | null;
+  failureReason: string | null;
+  canRetryPayment: boolean;
+}
+
+export function serializeOrderReceipt(order: {
+  id: string;
+  orderNumber: string;
+  createdAt: Date;
+  subtotal: number;
+  shippingCharge: number;
+  discountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  couponCode: string | null;
+  paymentMethod: string;
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  reservedUntil: Date | null;
+  trackingNumber?: string | null;
+  courierName?: string | null;
+  statusHistory?: { status: string; note?: string | null; createdAt: Date | string }[];
+  shippingAddress: unknown;
+  items: {
+    id: string;
+    productId: string;
+    variantId: string;
+    productName: string;
+    productSlug: string;
+    productImage: string | null;
+    size: string;
+    color: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+  }[];
+  payments: {
+    provider: string;
+    providerOrderId: string | null;
+    providerPaymentId: string | null;
+    status: string;
+    mode: string;
+    failureReason: string | null;
+  }[];
+}): VerifiedOrderReceipt {
+  const rzpPayment = order.payments.find((p) => p.provider === "razorpay");
+  const canRetryPayment =
+    order.paymentMethod === "RAZORPAY" &&
+    !["CAPTURED", "REFUNDED", "PARTIALLY_REFUNDED"].includes(order.paymentStatus) &&
+    order.fulfillmentStatus !== "CANCELLED" &&
+    (!order.reservedUntil || order.reservedUntil > new Date());
+
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    createdAt:
+      order.createdAt instanceof Date
+        ? order.createdAt.toISOString()
+        : String(order.createdAt),
+    subtotal: order.subtotal,
+    shippingCharge: order.shippingCharge,
+    discountAmount: order.discountAmount,
+    taxAmount: order.taxAmount,
+    totalAmount: order.totalAmount,
+    couponCode: order.couponCode,
+    paymentMethod: order.paymentMethod === "COD" ? "COD" : "RAZORPAY",
+    paymentStatus: order.paymentStatus,
+    fulfillmentStatus: order.fulfillmentStatus,
+    trackingNumber: order.trackingNumber ?? null,
+    courierName: order.courierName ?? null,
+    shippingAddress: order.shippingAddress as VerifiedOrderReceipt["shippingAddress"],
+    items: order.items,
+    statusHistory: Array.isArray(order.statusHistory)
+      ? order.statusHistory.map((ev) => ({
+          status: String(ev.status || ""),
+          note: ev.note ?? null,
+          createdAt:
+            ev.createdAt instanceof Date
+              ? ev.createdAt.toISOString()
+              : String(ev.createdAt || order.createdAt),
+        }))
+      : [],
+    paymentRef: rzpPayment?.providerPaymentId ?? null,
+    providerOrderId: rzpPayment?.providerOrderId ?? null,
+    paymentMode: rzpPayment?.mode ?? null,
+    failureReason: rzpPayment?.failureReason ?? null,
+    canRetryPayment,
+  };
+}
+
 export function isOrderAccessAuthorized(params: {
   order: { id: string; orderNumber: string; userId: string | null };
   session: CustomerTokenPayload | null;
@@ -54,6 +190,17 @@ export function isOrderAccessAuthorized(params: {
   return false;
 }
 
+export type CapturedPaymentPrefetch = Prisma.PaymentGetPayload<{
+  include: {
+    order: {
+      include: {
+        items: true;
+        payments: true;
+      };
+    };
+  };
+}>;
+
 /**
  * Atomically transitions a Razorpay payment and order to CAPTURED/CONFIRMED.
  * Safe against simultaneous verify + webhook + reconciliation calls, and handles
@@ -66,14 +213,18 @@ export async function markRazorpayPaymentCaptured(params: {
   providerSignature?: string | null;
   source: "razorpay-verify" | "razorpay-webhook" | "razorpay-reconcile";
   rawPayload?: Record<string, unknown>;
+  prefetchedPayment?: CapturedPaymentPrefetch | null;
+  deferEmail?: boolean;
 }) {
-  const payment = await prisma.payment.findFirst({
-    where: { orderId: params.orderId, providerOrderId: params.providerOrderId },
-    include: { order: { include: { items: true, payments: true } } },
-  });
+  const payment =
+    params.prefetchedPayment ??
+    (await prisma.payment.findFirst({
+      where: { orderId: params.orderId, providerOrderId: params.providerOrderId },
+      include: { order: { include: { items: true, payments: true } } },
+    }));
 
   if (!payment || !payment.order) {
-    return { found: false as const, transitioned: false as const, order: null };
+    return { found: false as const, transitioned: false as const, order: null, shouldSendEmail: false };
   }
 
   if (payment.status === "CAPTURED") {
@@ -86,7 +237,12 @@ export async function markRazorpayPaymentCaptured(params: {
           ? meta.purchasedVariantIds
           : payment.order.items.map((it) => it.variantId),
     });
-    return { found: true as const, transitioned: false as const, order: payment.order };
+    return {
+      found: true as const,
+      transitioned: false as const,
+      order: payment.order,
+      shouldSendEmail: false,
+    };
   }
 
   const mergedPayload = mergePaymentRawPayload(payment.rawPayload, {
@@ -94,6 +250,8 @@ export async function markRazorpayPaymentCaptured(params: {
     capturedSource: params.source,
     capturedAt: new Date().toISOString(),
   });
+
+  const initialFulfillmentStatus = payment.order.fulfillmentStatus;
 
   const claimResult = await prisma.$transaction(
     async (tx) => {
@@ -120,20 +278,19 @@ export async function markRazorpayPaymentCaptured(params: {
         return { transitioned: false as const, order: currentOrder };
       }
 
-      const freshOrder = await tx.order.findUnique({
-        where: { id: params.orderId },
-        include: { items: true },
-      });
-      if (!freshOrder) {
-        return { transitioned: false as const, order: null };
-      }
-
       const now = new Date();
       let nextFulfillmentStatus: "CONFIRMED" | "PENDING" = "CONFIRMED";
       let statusNote = `Payment verified via ${params.source} (${params.providerPaymentId}).`;
 
-      // If reservation previously expired/cancelled, attempt to re-reserve stock safely
-      if (freshOrder.fulfillmentStatus === "CANCELLED") {
+      // Only query items for re-reservation when reservation previously expired/cancelled
+      if (initialFulfillmentStatus === "CANCELLED") {
+        const freshOrder = await tx.order.findUnique({
+          where: { id: params.orderId },
+          include: { items: true },
+        });
+        if (!freshOrder) {
+          return { transitioned: false as const, order: null };
+        }
         let stockReReserved = true;
         const decrementedItems: { variantId: string; quantity: number }[] = [];
 
@@ -215,7 +372,7 @@ export async function markRazorpayPaymentCaptured(params: {
           : order.items.map((it) => it.variantId),
     });
 
-    if (claimResult.transitioned) {
+    if (claimResult.transitioned && !params.deferEmail) {
       await sendOrderConfirmationEmail({
         orderNumber: order.orderNumber,
         guestName: order.guestName,
@@ -231,6 +388,7 @@ export async function markRazorpayPaymentCaptured(params: {
     found: true as const,
     transitioned: claimResult.transitioned,
     order,
+    shouldSendEmail: Boolean(order && claimResult.transitioned && params.deferEmail),
   };
 }
 

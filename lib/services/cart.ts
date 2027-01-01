@@ -224,15 +224,17 @@ export async function clearPurchasedCartItems(params: {
       },
     });
 
-    for (const cartId of cartIds) {
-      const remaining = await prisma.cartItem.count({ where: { cartId } });
-      if (remaining === 0) {
-        await prisma.cart.update({
-          where: { id: cartId },
-          data: { couponCode: null },
-        });
-      }
-    }
+    await Promise.all(
+      cartIds.map(async (cartId) => {
+        const remaining = await prisma.cartItem.count({ where: { cartId } });
+        if (remaining === 0) {
+          await prisma.cart.update({
+            where: { id: cartId },
+            data: { couponCode: null },
+          });
+        }
+      }),
+    );
   } catch {
     // Non-blocking: cart cleanup failure must never fail payment confirmation
   }

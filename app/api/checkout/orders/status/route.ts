@@ -13,6 +13,7 @@ import {
   isOrderAccessAuthorized,
   markRazorpayPaymentFailed,
   reconcileRazorpayOrderStatus,
+  serializeOrderReceipt,
 } from "@/lib/services/orders";
 import { apiError } from "@/lib/utils/api-response";
 
@@ -26,73 +27,6 @@ const actionSchema = z.object({
   diagnosticCode: z.string().trim().max(80).optional(),
   stage: z.string().trim().max(60).optional(),
 });
-
-function serializeOrderReceipt(order: {
-  id: string;
-  orderNumber: string;
-  createdAt: Date;
-  subtotal: number;
-  shippingCharge: number;
-  discountAmount: number;
-  taxAmount: number;
-  totalAmount: number;
-  couponCode: string | null;
-  paymentMethod: string;
-  paymentStatus: string;
-  fulfillmentStatus: string;
-  reservedUntil: Date | null;
-  shippingAddress: unknown;
-  items: {
-    id: string;
-    productId: string;
-    variantId: string;
-    productName: string;
-    productSlug: string;
-    productImage: string | null;
-    size: string;
-    color: string;
-    quantity: number;
-    unitPrice: number;
-    totalPrice: number;
-  }[];
-  payments: {
-    provider: string;
-    providerOrderId: string | null;
-    providerPaymentId: string | null;
-    status: string;
-    mode: string;
-    failureReason: string | null;
-  }[];
-}) {
-  const rzpPayment = order.payments.find((p) => p.provider === "razorpay");
-  const canRetryPayment =
-    order.paymentMethod === "RAZORPAY" &&
-    !["CAPTURED", "REFUNDED", "PARTIALLY_REFUNDED"].includes(order.paymentStatus) &&
-    order.fulfillmentStatus !== "CANCELLED" &&
-    (!order.reservedUntil || order.reservedUntil > new Date());
-
-  return {
-    id: order.id,
-    orderNumber: order.orderNumber,
-    createdAt: order.createdAt,
-    subtotal: order.subtotal,
-    shippingCharge: order.shippingCharge,
-    discountAmount: order.discountAmount,
-    taxAmount: order.taxAmount,
-    totalAmount: order.totalAmount,
-    couponCode: order.couponCode,
-    paymentMethod: order.paymentMethod,
-    paymentStatus: order.paymentStatus,
-    fulfillmentStatus: order.fulfillmentStatus,
-    shippingAddress: order.shippingAddress,
-    items: order.items,
-    paymentRef: rzpPayment?.providerPaymentId ?? null,
-    providerOrderId: rzpPayment?.providerOrderId ?? null,
-    paymentMode: rzpPayment?.mode ?? null,
-    failureReason: rzpPayment?.failureReason ?? null,
-    canRetryPayment,
-  };
-}
 
 export async function GET(request: Request) {
   if (!isDatabaseConfigured()) {
