@@ -48,21 +48,46 @@ const IDEMPOTENCY_STORAGE_KEY = "tgd_checkout_idempotency";
 const PENDING_CHECKOUT_KEY = "tgd_pending_checkout";
 const RAZORPAY_SCRIPT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
+let sharedRazorpaySdkPromise: Promise<boolean> | null = null;
+let sharedRazorpaySdkLoadMs: number | null = null;
+
 function createCheckoutAttemptId(): string {
   return `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function loadRazorpayScriptTag(timeoutMs = 8000): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") return resolve(false);
-    if (window.Razorpay) return resolve(true);
+function ensureRazorpayPreconnect() {
+  if (typeof document === "undefined") return;
+  for (const href of ["https://checkout.razorpay.com", "https://api.razorpay.com"]) {
+    if (!document.head.querySelector(`link[rel="preconnect"][href="${href}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = href;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    }
+  }
+}
 
+function loadRazorpayScriptSingleton(timeoutMs = 8000): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) {
+    if (sharedRazorpaySdkLoadMs === null) sharedRazorpaySdkLoadMs = 0;
+    return Promise.resolve(true);
+  }
+  if (sharedRazorpaySdkPromise) return sharedRazorpaySdkPromise;
+
+  ensureRazorpayPreconnect();
+  const sdkStartMs = performance.now();
+
+  sharedRazorpaySdkPromise = new Promise<boolean>((resolve) => {
     const existing = document.querySelector<HTMLScriptElement>(
       `script[src="${RAZORPAY_SCRIPT_SRC}"]`,
     );
     if (existing) {
       if (existing.dataset.loaded === "1" && window.Razorpay) {
-        return resolve(true);
+        sharedRazorpaySdkLoadMs = Math.round(performance.now() - sdkStartMs);
+        resolve(true);
+        return;
       }
       if (existing.dataset.failed === "1") {
         existing.remove();
@@ -72,6 +97,11 @@ function loadRazorpayScriptTag(timeoutMs = 8000): Promise<boolean> {
           if (settled) return;
           settled = true;
           window.clearTimeout(timer);
+          if (ok) {
+            sharedRazorpaySdkLoadMs = Math.round(performance.now() - sdkStartMs);
+          } else {
+            sharedRazorpaySdkPromise = null;
+          }
           resolve(ok);
         };
         const timer = window.setTimeout(() => done(Boolean(window.Razorpay)), timeoutMs);
@@ -104,6 +134,11 @@ function loadRazorpayScriptTag(timeoutMs = 8000): Promise<boolean> {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      if (ok) {
+        sharedRazorpaySdkLoadMs = Math.round(performance.now() - sdkStartMs);
+      } else {
+        sharedRazorpaySdkPromise = null;
+      }
       resolve(ok);
     };
     const timer = window.setTimeout(() => {
@@ -120,8 +155,10 @@ function loadRazorpayScriptTag(timeoutMs = 8000): Promise<boolean> {
       script.dataset.failed = "1";
       done(false);
     };
-    document.body.appendChild(script);
+    document.head.appendChild(script);
   });
+
+  return sharedRazorpaySdkPromise;
 }
 
 function getOrCreateCheckoutIdempotencyKey(fingerprint: string, forceRotate = false): string {
@@ -179,20 +216,30 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     pendingToken?: string;
   } | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
+  const [verifyingSlowHint, setVerifyingSlowHint] = useState(false);
   const [redirectingOrder, setRedirectingOrder] = useState<string | null>(null);
   const submitLockRef = useRef(false);
 
-  // Preload Razorpay Checkout script early so mobile Safari/Chrome opens reliably on tap
+  // Proactively preconnect and preload Razorpay Checkout SDK when checkout page opens
   useEffect(() => {
     if (!settings.razorpayEnabled) return;
     let active = true;
-    loadRazorpayScriptTag(8000).then((ok) => {
+    loadRazorpayScriptSingleton(8000).then((ok) => {
       if (active) setSdkReady(ok);
     });
     return () => {
       active = false;
     };
   }, [settings.razorpayEnabled]);
+
+  useEffect(() => {
+    if (paymentStage !== "verifying") {
+      Promise.resolve().then(() => setVerifyingSlowHint(false));
+      return;
+    }
+    const timer = window.setTimeout(() => setVerifyingSlowHint(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [paymentStage]);
 
   const cartFingerprint = useMemo(() => {
     const itemsKey = cart
@@ -452,12 +499,14 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
   const loadRazorpayScript = async (): Promise<boolean> => {
     if (sdkReady && window.Razorpay) return true;
-    const first = await loadRazorpayScriptTag(8000);
+    const first = await loadRazorpayScriptSingleton(8000);
     if (first && window.Razorpay) {
       setSdkReady(true);
       return true;
     }
-    const retry = await loadRazorpayScriptTag(8000);
+    // Single clean retry if network temporarily failed
+    sharedRazorpaySdkPromise = null;
+    const retry = await loadRazorpayScriptSingleton(8000);
     if (retry && window.Razorpay) {
       setSdkReady(true);
       return true;
@@ -512,6 +561,8 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     setCheckoutBanner(null);
 
     const attemptId = createCheckoutAttemptId();
+    const clickStartMs = performance.now();
+    const sdkAlreadyReady = Boolean(sdkReady && window.Razorpay);
     const effectiveCoupon = couponInput.trim().toUpperCase() || couponCode || undefined;
     if (effectiveCoupon && effectiveCoupon !== couponCode) {
       setCouponCode(effectiveCoupon);
@@ -520,7 +571,12 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     const idempotencyKey = getOrCreateCheckoutIdempotencyKey(cartFingerprint);
     const purchasedVariantIds = cart.map((i) => i.variantId);
 
+    // Run SDK ensure in parallel with order creation when SDK wasn't preloaded yet
+    const sdkEnsurePromise =
+      paymentMethod === "RAZORPAY" ? loadRazorpayScript() : Promise.resolve(true);
+
     try {
+      const orderApiStartMs = performance.now();
       const res = await fetch("/api/checkout/orders", {
         method: "POST",
         headers: {
@@ -541,6 +597,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
         }),
       });
       const data = await res.json();
+      const createOrderApiMs = Math.round(performance.now() - orderApiStartMs);
       if (!res.ok) {
         const respAttemptId =
           (typeof data?.details?.attemptId === "string" && data.details.attemptId) || attemptId;
@@ -639,7 +696,9 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           return;
         }
 
-        const loaded = await loadRazorpayScript();
+        const sdkWaitStartMs = performance.now();
+        const loaded = await sdkEnsurePromise;
+        const sdkWaitMs = sdkAlreadyReady ? 0 : Math.round(performance.now() - sdkWaitStartMs);
         if (!loaded || !window.Razorpay) {
           reportClientGatewayDiagnostic({
             attemptId,
@@ -688,6 +747,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             razorpay_signature: string;
           }) => {
             setPaymentStage("verifying");
+            const verifyStartMs = performance.now();
             try {
               const verifyRes = await fetch("/api/payments/razorpay/verify", {
                 method: "POST",
@@ -701,6 +761,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 }),
               });
               const verifyData = await verifyRes.json();
+              const verifyApiMs = Math.round(performance.now() - verifyStartMs);
 
               if (verifyRes.status === 202 || verifyData?.pendingCapture) {
                 setPaymentStage("redirecting");
@@ -722,6 +783,13 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 return;
               }
 
+              console.info("[checkout/perf] verify", {
+                attemptId,
+                orderNumber,
+                verifyApiMs,
+                serverVerifyPerf: verifyData.perf ?? null,
+              });
+
               setPaymentStage("redirecting");
               setRedirectingOrder(orderNumber);
               removePurchasedItems(
@@ -734,9 +802,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                 window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
                 window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
               } catch {}
-              window.setTimeout(() => {
-                router.replace(`/checkout/success?orderNumber=${encodeURIComponent(orderNumber)}`);
-              }, 80);
+              router.replace(`/checkout/success?orderNumber=${encodeURIComponent(orderNumber)}`);
             } catch {
               // Network drop during callback verification -> safely reconcile on /checkout/pending
               setPaymentStage("redirecting");
@@ -807,6 +873,16 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
         try {
           rzp.open();
+          console.info("[checkout/perf] init", {
+            attemptId,
+            orderNumber,
+            sdkPreloaded: sdkAlreadyReady,
+            sdkBackgroundLoadMs: sharedRazorpaySdkLoadMs,
+            sdkWaitMs,
+            createOrderApiMs,
+            serverOrderPerf: data.perf ?? null,
+            clickToModalMs: Math.round(performance.now() - clickStartMs),
+          });
         } catch {
           reportClientGatewayDiagnostic({
             attemptId,
@@ -862,7 +938,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   if (redirectingOrder) {
     return (
       <div className="bg-[#F5F8FC] min-h-[70vh] flex items-center justify-center px-4 py-20">
-        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-10 sm:p-14 text-center space-y-5">
+        <div className="max-w-lg w-full bg-white border border-[#E4EAF2] p-10 sm:p-14 text-center space-y-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
             Order Confirmed
           </p>
@@ -1339,11 +1415,17 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                   (paymentMethod === "RAZORPAY" && !settings.razorpayEnabled) ||
                   (paymentMethod === "COD" && !settings.codEnabled)
                 }
-                className="w-full tgd-btn-primary py-4 text-xs font-bold uppercase tracking-[0.18em] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[52px] tgd-btn-primary py-4 text-xs font-bold uppercase tracking-[0.18em] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                 <span>{submitLabel}</span>
               </button>
+
+              {paymentStage === "verifying" && verifyingSlowHint && (
+                <p className="text-[11px] text-[#07111F] bg-[#F5F8FC] border border-[#E4EAF2] px-3 py-2 text-center">
+                  Checking payment confirmation with your bank &amp; Razorpay. Please wait — do not refresh or pay again.
+                </p>
+              )}
 
               <div className="space-y-2.5 text-[11px] text-[#7D8795] pt-2 border-t border-[#E4EAF2]">
                 <p className="flex items-center gap-2">

@@ -4,65 +4,66 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
+  Check,
   Clock,
+  Headphones,
   Lock,
+  Mail,
+  Package,
+  Phone,
   RefreshCw,
   ShoppingBag,
+  Truck,
 } from "lucide-react";
 import { useStore } from "@/store/store-context";
 import { formatDateIN, formatINR } from "@/lib/utils/format";
-
-interface VerifiedOrderReceipt {
-  id: string;
-  orderNumber: string;
-  createdAt: string;
-  subtotal: number;
-  shippingCharge: number;
-  discountAmount: number;
-  taxAmount: number;
-  totalAmount: number;
-  couponCode: string | null;
-  paymentMethod: "RAZORPAY" | "COD";
-  paymentStatus: string;
-  fulfillmentStatus: string;
-  paymentRef: string | null;
-  providerOrderId: string | null;
-  paymentMode: string | null;
-  failureReason: string | null;
-  canRetryPayment: boolean;
-  shippingAddress: {
-    fullName: string;
-    email: string;
-    phone: string;
-    houseNumber: string;
-    street: string;
-    landmark?: string | null;
-    city: string;
-    state: string;
-    pinCode: string;
-  };
-  items: {
-    id: string;
-    productId: string;
-    variantId: string;
-    productName: string;
-    productSlug: string;
-    productImage: string | null;
-    size: string;
-    color: string;
-    quantity: number;
-    unitPrice: number;
-    totalPrice: number;
-  }[];
-}
+import type { VerifiedOrderReceipt } from "@/lib/services/orders";
 
 type ResultMode = "success" | "pending" | "failed";
 
-const POLL_DELAYS_MS = [2000, 3000, 4500, 6500, 9000];
+export interface ConfirmationSupportContext {
+  email?: string | null;
+  phone?: string | null;
+  hours?: string | null;
+  estimatedDeliveryDays?: string | null;
+}
+
+const POLL_DELAYS_MS = [1800, 2800, 4200, 6000, 8500];
+
+const TRACKING_STAGES = [
+  { key: "CONFIRMED", label: "Order Confirmed" },
+  { key: "PROCESSING", label: "Processing" },
+  { key: "PACKED", label: "Packed" },
+  { key: "SHIPPED", label: "Shipped" },
+  { key: "OUT_FOR_DELIVERY", label: "Out for Delivery" },
+  { key: "DELIVERED", label: "Delivered" },
+] as const;
+
+function resolveCompletedStageIndex(order: VerifiedOrderReceipt): number {
+  const status = order.fulfillmentStatus;
+  if (status === "DELIVERED" || status === "RETURN_REQUESTED" || status === "RETURNED") return 5;
+  if (status === "OUT_FOR_DELIVERY") return 4;
+  if (status === "SHIPPED") return 3;
+  const hasPackedEvent = Array.isArray(order.statusHistory)
+    ? order.statusHistory.some((ev) => /PACKED/i.test(ev.status))
+    : false;
+  if (hasPackedEvent) return 2;
+  if (status === "PROCESSING") return 1;
+  if (status === "CONFIRMED") return 0;
+  return -1;
+}
+
+function formatPaymentStatusLabel(order: VerifiedOrderReceipt): string {
+  if (order.paymentMethod === "COD") return "Cash on Delivery";
+  if (order.paymentStatus === "CAPTURED") return "Paid · Verified";
+  if (order.paymentStatus === "AUTHORIZED") return "Authorized";
+  if (order.paymentStatus === "FAILED") return "Failed";
+  return order.paymentStatus;
+}
 
 function readPendingToken(orderNumber: string): string | null {
   try {
@@ -93,16 +94,21 @@ export function CheckoutResultClient({
   orderNumber,
   initialToken,
   initialReason,
+  initialOrder = null,
+  supportContact,
 }: {
   mode: ResultMode;
   orderNumber?: string;
   initialToken?: string;
   initialReason?: string;
+  initialOrder?: VerifiedOrderReceipt | null;
+  supportContact?: ConfirmationSupportContext;
 }) {
   const router = useRouter();
   const { removePurchasedItems } = useStore();
-  const [loading, setLoading] = useState(Boolean(orderNumber));
-  const [order, setOrder] = useState<VerifiedOrderReceipt | null>(null);
+  const hasSsrVerifiedOrder = Boolean(mode === "success" && initialOrder);
+  const [loading, setLoading] = useState(Boolean(orderNumber) && !hasSsrVerifiedOrder);
+  const [order, setOrder] = useState<VerifiedOrderReceipt | null>(initialOrder);
   const [accessDenied, setAccessDenied] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
   const [exhaustedPolling, setExhaustedPolling] = useState(false);
@@ -147,8 +153,9 @@ export function CheckoutResultClient({
     }
   }, [order, removePurchasedItems]);
 
-  // Initial load + automatic transition between pending / success / failed
+  // Client fetch only when SSR did not already supply a verified paid order
   useEffect(() => {
+    if (hasSsrVerifiedOrder) return;
     if (!orderNumber) {
       Promise.resolve().then(() => setLoading(false));
       return;
@@ -200,7 +207,7 @@ export function CheckoutResultClient({
     return () => {
       active = false;
     };
-  }, [orderNumber, mode, fetchOrderStatus, router]);
+  }, [hasSsrVerifiedOrder, orderNumber, mode, fetchOrderStatus, router]);
 
   // Controlled polling with backoff ONLY on /checkout/pending while status is still open
   useEffect(() => {
@@ -251,9 +258,9 @@ export function CheckoutResultClient({
   if (loading) {
     return (
       <div className="bg-[#F5F8FC] min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full rounded-none border border-[#E4EAF2] border-t-2 border-t-[#07111F] bg-white p-8 sm:p-12 text-center space-y-5">
+        <div className="max-w-lg w-full border border-[#E4EAF2] bg-white p-8 sm:p-12 text-center space-y-5 shadow-[0_14px_40px_-28px_rgba(7,17,31,0.16)]">
           <div className="w-12 h-12 mx-auto border border-[#E4EAF2] bg-[#F5F8FC] flex items-center justify-center">
-            <RefreshCw className="w-5 h-5 text-[#07111F] animate-spin" />
+            <RefreshCw className="w-5 h-5 text-[#1677FF] animate-spin" />
           </div>
           <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
             Verifying Order
@@ -271,12 +278,12 @@ export function CheckoutResultClient({
   if (mode === "pending") {
     return (
       <div className="bg-[#F5F8FC] min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full rounded-none border border-[#E4EAF2] border-t-2 border-t-[#07111F] bg-white p-8 sm:p-12 text-center space-y-5">
+        <div className="max-w-lg w-full border border-[#E4EAF2] bg-white p-8 sm:p-12 text-center space-y-5 shadow-[0_14px_40px_-28px_rgba(7,17,31,0.16)]">
           <div className="w-12 h-12 mx-auto border border-[#E4EAF2] bg-[#F5F8FC] flex items-center justify-center">
             {exhaustedPolling ? (
               <Clock className="w-6 h-6 text-[#07111F]" />
             ) : (
-              <RefreshCw className="w-5 h-5 text-[#07111F] animate-spin" />
+              <RefreshCw className="w-5 h-5 text-[#1677FF] animate-spin" />
             )}
           </div>
           <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
@@ -286,7 +293,7 @@ export function CheckoutResultClient({
             {exhaustedPolling ? "Confirmation Pending" : "Verifying With Razorpay"}
           </h1>
           {orderNumber && (
-            <p className="text-xs font-bold uppercase tracking-[0.14em] rounded-none bg-[#F5F8FC] border border-[#E4EAF2] py-3.5 px-4 text-[#7D8795]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] bg-[#F5F8FC] border border-[#E4EAF2] py-3.5 px-4 text-[#7D8795]">
               Order Reference: <span className="text-[#07111F] ml-1">{orderNumber}</span>
             </p>
           )}
@@ -350,7 +357,7 @@ export function CheckoutResultClient({
 
     return (
       <div className="bg-[#F5F8FC] min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full rounded-none border border-[#E4EAF2] border-t-2 border-t-red-600 bg-white p-8 sm:p-12 text-center space-y-5">
+        <div className="max-w-lg w-full border border-[#E4EAF2] bg-white p-8 sm:p-12 text-center space-y-5 shadow-[0_14px_40px_-28px_rgba(7,17,31,0.16)]">
           <div className="w-12 h-12 mx-auto border border-red-200 bg-red-50 flex items-center justify-center">
             <AlertTriangle className="w-6 h-6 text-red-600" />
           </div>
@@ -359,12 +366,12 @@ export function CheckoutResultClient({
           </p>
           <h1 className="tgd-display-page">Payment Not Completed</h1>
           {orderNumber && (
-            <p className="text-xs font-bold uppercase tracking-[0.14em] rounded-none bg-[#F5F8FC] border border-[#E4EAF2] py-3 px-4 text-[#7D8795]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] bg-[#F5F8FC] border border-[#E4EAF2] py-3 px-4 text-[#7D8795]">
               Order Reference: <span className="text-[#07111F] ml-1">{orderNumber}</span>
             </p>
           )}
           <p className="text-sm text-[#7D8795] leading-relaxed">{failureText}</p>
-          <div className="rounded-none bg-[#F5F8FC] border border-[#E4EAF2] px-4 py-3 text-xs text-[#07111F]">
+          <div className="bg-[#F5F8FC] border border-[#E4EAF2] px-4 py-3 text-xs text-[#07111F]">
             Your bag items and entered delivery details have been preserved—no confirmed order or charge was finalized.
           </div>
           <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-center">
@@ -399,11 +406,11 @@ export function CheckoutResultClient({
     );
   }
 
-  // SUCCESS VIEW: Unauthorized or Missing Order Reference (safe email lookup gate)
+  // SUCCESS VIEW: Unauthorized or Missing Order Reference
   if (!order || accessDenied) {
     return (
       <div className="bg-[#F5F8FC] min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full rounded-none border border-[#E4EAF2] border-t-2 border-t-[#07111F] bg-white p-8 sm:p-12 text-center space-y-5">
+        <div className="max-w-lg w-full border border-[#E4EAF2] bg-white p-8 sm:p-12 text-center space-y-5 shadow-[0_14px_40px_-28px_rgba(7,17,31,0.16)]">
           <div className="w-12 h-12 mx-auto border border-[#E4EAF2] bg-[#F5F8FC] flex items-center justify-center">
             <Lock className="w-5 h-5 text-[#07111F]" />
           </div>
@@ -412,7 +419,7 @@ export function CheckoutResultClient({
           </p>
           <h1 className="tgd-display-page">Verify Your Order</h1>
           {orderNumber && (
-            <p className="text-xs font-bold uppercase tracking-[0.14em] rounded-none bg-[#F5F8FC] border border-[#E4EAF2] py-3.5 px-4 text-[#7D8795]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] bg-[#F5F8FC] border border-[#E4EAF2] py-3.5 px-4 text-[#7D8795]">
               Order Reference: <span className="text-[#07111F] ml-1">{orderNumber}</span>
             </p>
           )}
@@ -442,166 +449,432 @@ export function CheckoutResultClient({
     );
   }
 
-  // SUCCESS VIEW: Verified Receipt
+  // SUCCESS VIEW: Premium Redesigned Editorial Confirmation Experience
+  const totalItemCount = order.items.reduce((acc, it) => acc + it.quantity, 0);
+  const completedStageIdx = resolveCompletedStageIndex(order);
+  const formattedOrderDate = formatDateIN(order.createdAt);
+  const deliveryWindow =
+    supportContact?.estimatedDeliveryDays?.trim() || "4–7 business days";
+  const supportEmail = supportContact?.email?.trim() || null;
+  const supportPhone = supportContact?.phone?.trim() || null;
+  const supportHours = supportContact?.hours?.trim() || null;
+
   return (
-    <div className="bg-[#F5F8FC] min-h-[75vh] py-12 sm:py-16 px-4 sm:px-6 lg:px-10">
-      <div className="max-w-3xl mx-auto rounded-none border border-[#E4EAF2] border-t-2 border-t-[#07111F] bg-white p-6 sm:p-10 space-y-8">
-        <div className="text-center space-y-3 pb-6 border-b border-[#E4EAF2]">
-          <div className="w-12 h-12 mx-auto border border-[#E4EAF2] bg-[#F5F8FC] flex items-center justify-center">
-            <CheckCircle2 className="w-6 h-6 text-[#07111F]" />
-          </div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#7D8795]">
+    <div className="bg-[#F5F8FC] min-h-[75vh] py-8 sm:py-14 px-4 sm:px-6 lg:px-10">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="max-w-4xl mx-auto space-y-6"
+      >
+        {/* A. PREMIUM SUCCESS HERO CARD (No harsh black top border) */}
+        <section className="bg-white border border-[#E4EAF2] shadow-[0_18px_48px_-32px_rgba(7,17,31,0.14)] px-6 py-9 sm:px-10 sm:py-12 text-center">
+          <motion.div
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.35, delay: 0.05 }}
+            className="w-14 h-14 mx-auto rounded-full bg-[#1677FF]/10 border border-[#1677FF]/25 flex items-center justify-center mb-5"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              className="w-7 h-7 text-[#1677FF]"
+            >
+              <motion.path
+                d="M5 13l4 4L19 7"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.45, delay: 0.15, ease: "easeOut" }}
+              />
+            </svg>
+          </motion.div>
+
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#F5F8FC] border border-[#E4EAF2] text-[10px] font-bold uppercase tracking-[0.2em] text-[#1677FF] mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1677FF]" />
             {order.paymentStatus === "CAPTURED"
               ? "Payment Verified & Confirmed"
-              : "Order Confirmed (Cash on Delivery)"}
+              : "Order Confirmed · Cash on Delivery"}
+          </div>
+
+          <h1 className="tgd-display-page text-[#07111F]">Order Confirmed</h1>
+          <p className="text-sm sm:text-base text-[#7D8795] mt-2 max-w-md mx-auto">
+            Your next favourite fit is getting ready.
           </p>
-          <h1 className="tgd-display-page">Thank You For Your Order</h1>
-          <p className="text-xs text-[#7D8795]">
-            Placed on {formatDateIN(order.createdAt)} · Status:{" "}
-            <strong className="text-[#07111F]">{order.fulfillmentStatus}</strong>
-          </p>
-        </div>
 
-        {/* Order & Payment Metadata Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D8795] mb-1">
-              Order Number
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-[#7D8795]">
+            <span>
+              Ordered <strong className="text-[#07111F] font-semibold">{formattedOrderDate}</strong>
             </span>
-            <span className="font-display font-bold text-sm text-[#07111F]">
-              {order.orderNumber}
-            </span>
-          </div>
-          <div className="border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D8795] mb-1">
-              Payment Reference
-            </span>
-            <span className="font-semibold text-[#07111F] break-all">
-              {order.paymentRef ||
-                (order.paymentMethod === "COD" ? "Cash on Delivery" : "Verified")}
+            <span className="hidden sm:inline text-[#E4EAF2]">|</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#07111F] text-white text-[10px] font-bold uppercase tracking-[0.14em]">
+              {order.fulfillmentStatus}
             </span>
           </div>
-          <div className="border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D8795] mb-1">
-              Total Paid
-            </span>
-            <span className="font-bold text-base text-[#07111F] tabular-nums">
-              {formatINR(order.totalAmount)}
-            </span>
-          </div>
-        </div>
+        </section>
 
-        {/* Purchased Products */}
-        <div className="space-y-3">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7D8795]">
-            Items Ordered ({order.items.reduce((acc, it) => acc + it.quantity, 0)})
-          </h2>
-          <div className="border-y border-[#E4EAF2] divide-y divide-[#E4EAF2]">
-            {order.items.map((item) => (
-              <div key={item.id} className="py-4 flex items-center gap-4">
-                <div className="relative w-14 h-[72px] bg-[#F4F4F5] border border-[#E4EAF2] flex-shrink-0 overflow-hidden">
-                  {item.productImage ? (
-                    <Image
-                      src={item.productImage}
-                      alt={item.productName}
-                      fill
-                      sizes="56px"
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[#7D8795]">
-                      <ShoppingBag className="w-4 h-4" />
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <Link
-                    href={`/product/${item.productSlug}`}
-                    className="font-semibold text-sm text-[#07111F] hover:opacity-70 transition-opacity"
-                  >
-                    {item.productName}
-                  </Link>
-                  <p className="text-[11px] uppercase tracking-[0.1em] text-[#7D8795] mt-1">
-                    Size {item.size} · {item.color} · Qty {item.quantity}
-                  </p>
-                </div>
-                <p className="font-bold text-sm text-[#07111F] tabular-nums">
-                  {formatINR(item.totalPrice)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Totals + Shipping Snapshot */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-          <div className="border border-[#E4EAF2] p-5 space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D8795] mb-2">
-              Delivery Information
-            </p>
-            <p className="font-bold text-sm text-[#07111F]">
-              {order.shippingAddress.fullName}
-            </p>
-            <p className="text-[#7D8795] leading-relaxed">
-              {order.shippingAddress.houseNumber}, {order.shippingAddress.street}
-              {order.shippingAddress.landmark ? `, ${order.shippingAddress.landmark}` : ""}
-              <br />
-              {order.shippingAddress.city}, {order.shippingAddress.state} —{" "}
-              {order.shippingAddress.pinCode}
-            </p>
-            <p className="text-[#07111F] font-medium pt-1">
-              {order.shippingAddress.email} · {order.shippingAddress.phone}
-            </p>
-          </div>
-
-          <div className="border border-[#E4EAF2] bg-[#F5F8FC]/60 p-5 space-y-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D8795] mb-2">
-              Payment Breakdown
-            </p>
-            <div className="flex justify-between">
-              <span className="text-[#7D8795]">Subtotal</span>
-              <span className="font-semibold tabular-nums">{formatINR(order.subtotal)}</span>
-            </div>
-            {order.discountAmount > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>Discount {order.couponCode ? `(${order.couponCode})` : ""}</span>
-                <span className="tabular-nums">-{formatINR(order.discountAmount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-[#7D8795]">Shipping</span>
-              <span className="font-semibold">
-                {order.shippingCharge === 0 ? "FREE" : formatINR(order.shippingCharge)}
+        {/* B. ORDER SUMMARY CARD */}
+        <section className="bg-white border border-[#E4EAF2] p-5 sm:p-7">
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-4">
+            <div className="col-span-2 sm:col-span-1 lg:col-span-3 border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#7D8795] mb-1.5">
+                Order Number
+              </span>
+              <span className="font-display font-bold text-xs text-[#07111F] whitespace-nowrap">
+                {order.orderNumber}
               </span>
             </div>
-            {order.taxAmount > 0 && (
-              <div className="flex justify-between">
-                <span className="text-[#7D8795]">Tax</span>
-                <span className="font-semibold tabular-nums">{formatINR(order.taxAmount)}</span>
+
+            <div className="col-span-2 sm:col-span-1 lg:col-span-3 border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#7D8795] mb-1.5">
+                Payment Reference
+              </span>
+              <span className="font-semibold text-xs text-[#07111F] break-all">
+                {order.paymentRef ||
+                  (order.paymentMethod === "COD" ? "Pay on Delivery" : "Verified")}
+              </span>
+            </div>
+
+            <div className="lg:col-span-2 border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#7D8795] mb-1.5">
+                Payment Status
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                {formatPaymentStatusLabel(order)}
+              </span>
+            </div>
+
+            <div className="lg:col-span-2 border border-[#E4EAF2] bg-[#F5F8FC]/60 p-4">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#7D8795] mb-1.5">
+                Order Date
+              </span>
+              <span className="font-semibold text-xs text-[#07111F] whitespace-nowrap">
+                {formattedOrderDate}
+              </span>
+            </div>
+
+            <div className="col-span-2 lg:col-span-2 border border-[#1677FF]/25 bg-[#1677FF]/[0.04] p-4">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#1677FF] mb-1.5">
+                Total Amount Paid
+              </span>
+              <span className="font-bold text-base sm:text-lg text-[#07111F] tabular-nums whitespace-nowrap">
+                {formatINR(order.totalAmount)}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* F. ORDER TRACKING TIMELINE */}
+        <section className="bg-white border border-[#E4EAF2] p-5 sm:p-7 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4EAF2] pb-3.5">
+            <div className="flex items-center gap-2">
+              <Package className="w-4 h-4 text-[#1677FF]" />
+              <h2 className="font-display text-xs font-bold uppercase tracking-[0.15em] text-[#07111F]">
+                Order Progress
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7D8795]">
+              {completedStageIdx >= 0
+                ? `${completedStageIdx + 1} of ${TRACKING_STAGES.length} Stages Complete`
+                : "Pending Verification"}
+            </span>
+          </div>
+
+          <ol className="grid grid-cols-1 md:grid-cols-6 gap-3.5 md:gap-2">
+            {TRACKING_STAGES.map((stage, idx) => {
+              const isCompleted = idx <= completedStageIdx;
+              const isCurrent = idx === completedStageIdx;
+              return (
+                <li
+                  key={stage.key}
+                  className="flex md:flex-col items-center md:items-start gap-3 md:gap-2.5 relative"
+                >
+                  <div className="flex items-center w-auto md:w-full">
+                    <span
+                      className={`w-7 h-7 flex items-center justify-center border text-[11px] font-bold flex-shrink-0 transition-colors ${
+                        isCompleted
+                          ? isCurrent
+                            ? "bg-[#1677FF] border-[#1677FF] text-white"
+                            : "bg-[#07111F] border-[#07111F] text-white"
+                          : "bg-white border-[#E4EAF2] text-[#7D8795]"
+                      }`}
+                    >
+                      {isCompleted ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                    </span>
+                    {idx < TRACKING_STAGES.length - 1 && (
+                      <div
+                        className={`hidden md:block h-[2px] flex-1 ml-2 ${
+                          idx < completedStageIdx ? "bg-[#07111F]" : "bg-[#E4EAF2]"
+                        }`}
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-semibold leading-snug ${
+                        isCompleted ? "text-[#07111F]" : "text-[#7D8795]"
+                      }`}
+                    >
+                      {stage.label}
+                    </p>
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-[#7D8795] mt-0.5">
+                      {isCurrent
+                        ? "Completed"
+                        : isCompleted
+                          ? "Done"
+                          : "Upcoming"}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        {/* C & D & E. PRODUCT DETAILS + PAYMENT BREAKDOWN + DELIVERY INFO */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* C. PRODUCT DETAILS (7 cols on desktop) */}
+          <section className="lg:col-span-7 bg-white border border-[#E4EAF2] p-5 sm:p-7 space-y-5">
+            <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3.5">
+              <h2 className="font-display text-xs font-bold uppercase tracking-[0.15em] text-[#07111F]">
+                Items Purchased ({totalItemCount})
+              </h2>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7D8795]">
+                Verified Order Snapshot
+              </span>
+            </div>
+
+            <div className="divide-y divide-[#E4EAF2]">
+              {order.items.map((item) => {
+                const listSubtotal = Math.round(item.unitPrice * item.quantity * 100) / 100;
+                const lineDiscount = Math.max(0, listSubtotal - item.totalPrice);
+                return (
+                  <div key={item.id} className="py-4 first:pt-1 last:pb-1 flex items-start gap-4">
+                    <div className="relative w-16 h-20 sm:w-20 sm:h-24 bg-[#F4F4F5] border border-[#E4EAF2] flex-shrink-0 overflow-hidden">
+                      {item.productImage ? (
+                        <Image
+                          src={item.productImage}
+                          alt={item.productName}
+                          fill
+                          sizes="80px"
+                          className="object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#7D8795]">
+                          <ShoppingBag className="w-4 h-4" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <Link
+                        href={`/product/${item.productSlug}`}
+                        className="font-semibold text-sm text-[#07111F] hover:text-[#1677FF] transition-colors block leading-snug"
+                      >
+                        {item.productName}
+                      </Link>
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#7D8795]">
+                        <span className="px-2 py-0.5 bg-[#F5F8FC] border border-[#E4EAF2]">
+                          Size {item.size}
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#F5F8FC] border border-[#E4EAF2]">
+                          {item.color}
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#F5F8FC] border border-[#E4EAF2]">
+                          Qty {item.quantity}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#7D8795] tabular-nums">
+                        Unit Price: {formatINR(item.unitPrice)}
+                        {lineDiscount > 0 ? ` · Saved ${formatINR(lineDiscount)}` : ""}
+                      </p>
+                    </div>
+
+                    <div className="text-right flex-shrink-0 space-y-0.5">
+                      <p className="font-bold text-sm text-[#07111F] tabular-nums">
+                        {formatINR(item.totalPrice)}
+                      </p>
+                      {lineDiscount > 0 && (
+                        <p className="text-[11px] text-[#7D8795] line-through tabular-nums">
+                          {formatINR(listSubtotal)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {order.discountAmount > 0 && (
+              <div className="bg-[#F5F8FC] border border-[#E4EAF2] px-4 py-2.5 flex items-center justify-between text-xs">
+                <span className="text-[#7D8795]">
+                  Coupon Savings{order.couponCode ? ` (${order.couponCode})` : ""}
+                </span>
+                <span className="font-bold text-emerald-700 tabular-nums">
+                  -{formatINR(order.discountAmount)} · Final Paid {formatINR(order.totalAmount)}
+                </span>
               </div>
             )}
-            <div className="flex justify-between border-t border-[#E4EAF2] pt-2.5 text-sm font-bold text-[#07111F]">
-              <span>Final Total</span>
-              <span className="tabular-nums">{formatINR(order.totalAmount)}</span>
-            </div>
+          </section>
+
+          {/* D & E. PAYMENT BREAKDOWN + DELIVERY INFO (5 cols on desktop) */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* D. PAYMENT BREAKDOWN */}
+            <section className="bg-white border border-[#E4EAF2] p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3">
+                <h2 className="font-display text-xs font-bold uppercase tracking-[0.15em] text-[#07111F]">
+                  Payment Breakdown
+                </h2>
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1677FF]">
+                  INR
+                </span>
+              </div>
+              <div className="space-y-2.5 text-xs sm:text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[#7D8795]">Subtotal</span>
+                  <span className="font-semibold text-[#07111F] tabular-nums">
+                    {formatINR(order.subtotal)}
+                  </span>
+                </div>
+                {order.couponCode && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-[#7D8795]">Coupon Applied</span>
+                    <span className="px-2 py-0.5 bg-[#07111F] text-white text-[10px] font-bold uppercase tracking-[0.12em]">
+                      {order.couponCode}
+                    </span>
+                  </div>
+                )}
+                {order.discountAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Discount</span>
+                    <span className="tabular-nums">-{formatINR(order.discountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-[#7D8795]">Shipping</span>
+                  <span className="font-semibold text-[#07111F]">
+                    {order.shippingCharge === 0 ? "FREE" : formatINR(order.shippingCharge)}
+                  </span>
+                </div>
+                {order.taxAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#7D8795]">Taxes</span>
+                    <span className="font-semibold text-[#07111F] tabular-nums">
+                      {formatINR(order.taxAmount)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-[#E4EAF2] pt-3 text-base font-bold text-[#07111F]">
+                  <span>Final Amount Paid</span>
+                  <span className="tabular-nums">{formatINR(order.totalAmount)}</span>
+                </div>
+              </div>
+            </section>
+
+            {/* E. DELIVERY INFORMATION */}
+            <section className="bg-white border border-[#E4EAF2] p-5 sm:p-6 space-y-3.5 text-xs">
+              <div className="flex items-center justify-between border-b border-[#E4EAF2] pb-3">
+                <div className="flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[#1677FF]" />
+                  <h2 className="font-display text-xs font-bold uppercase tracking-[0.15em] text-[#07111F]">
+                    Delivery Information
+                  </h2>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <p className="font-bold text-sm text-[#07111F]">
+                  {order.shippingAddress.fullName}
+                </p>
+                <p className="text-[#7D8795] leading-relaxed">
+                  {order.shippingAddress.houseNumber}, {order.shippingAddress.street}
+                  {order.shippingAddress.landmark ? `, ${order.shippingAddress.landmark}` : ""}
+                  <br />
+                  {order.shippingAddress.city}, {order.shippingAddress.state} —{" "}
+                  <strong className="text-[#07111F]">{order.shippingAddress.pinCode}</strong>
+                </p>
+                <p className="text-[#07111F] font-medium pt-1 break-all">
+                  {order.shippingAddress.phone} · {order.shippingAddress.email}
+                </p>
+              </div>
+              <div className="bg-[#F5F8FC] border border-[#E4EAF2] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[#7D8795] font-medium">Estimated Delivery</span>
+                <span className="font-bold text-[#07111F]">{deliveryWindow}</span>
+              </div>
+            </section>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-center">
+        {/* G. ACTION BUTTONS */}
+        <section className="bg-white border border-[#E4EAF2] p-5 sm:p-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <div className="space-y-0.5 text-center sm:text-left">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#07111F]">
+              Ready for Dispatch
+            </p>
+            <p className="text-xs text-[#7D8795]">
+              Follow live shipment updates or continue exploring the latest drop.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Link
+              href={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+              className="tgd-btn-primary px-7 py-3.5 text-xs uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 min-h-[46px]"
+            >
+              View Order <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/shop"
+              className="tgd-btn-secondary px-7 py-3.5 text-xs uppercase tracking-[0.16em] inline-flex items-center justify-center min-h-[46px]"
+            >
+              Continue Shopping
+            </Link>
+          </div>
+        </section>
+
+        {/* H. CUSTOMER SUPPORT */}
+        <section className="bg-white border border-[#E4EAF2] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 bg-[#F5F8FC] border border-[#E4EAF2] flex items-center justify-center flex-shrink-0">
+              <Headphones className="w-4 h-4 text-[#1677FF]" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-bold text-sm text-[#07111F]">Need help with your order?</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#7D8795]">
+                {supportEmail && (
+                  <a
+                    href={`mailto:${supportEmail}`}
+                    className="inline-flex items-center gap-1.5 hover:text-[#07111F] transition-colors"
+                  >
+                    <Mail className="w-3.5 h-3.5" /> {supportEmail}
+                  </a>
+                )}
+                {supportPhone && (
+                  <a
+                    href={`tel:${supportPhone}`}
+                    className="inline-flex items-center gap-1.5 hover:text-[#07111F] transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5" /> {supportPhone}
+                  </a>
+                )}
+                {supportHours && <span>Hours: {supportHours}</span>}
+                {!supportEmail && !supportPhone && (
+                  <span>Our support team is available via our contact desk.</span>
+                )}
+              </div>
+            </div>
+          </div>
           <Link
-            href={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
-            className="tgd-btn-primary px-7 py-3.5 text-xs uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2"
+            href="/contact-us"
+            className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#1677FF] hover:text-[#07111F] transition-colors whitespace-nowrap"
           >
-            View Order <ArrowRight className="w-3.5 h-3.5" />
+            Contact Support →
           </Link>
-          <Link
-            href="/shop"
-            className="tgd-btn-secondary px-7 py-3.5 text-xs uppercase tracking-[0.16em] inline-flex items-center justify-center"
-          >
-            Continue Shopping
-          </Link>
-        </div>
-      </div>
+        </section>
+      </motion.div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import {
@@ -82,39 +82,35 @@ async function persistOrderAndDecrementStock(params: {
       }
 
       decrementedRollback.push({ variantId: item.variantId, quantity: item.quantity });
-
-      const updatedVariant = await tx.productVariant.findUnique({
-        where: { id: item.variantId },
-        select: { stock: true },
-      });
-      const newStock = updatedVariant?.stock ?? 0;
-      const prevStock = newStock + item.quantity;
-
-      inventoryLogs.push({
-        variantId: item.variantId,
-        delta: -item.quantity,
-        previousStock: prevStock,
-        newStock,
-        reason: "ORDER_RESERVATION",
-        referenceId: orderNumber,
-      });
     }
 
-    if (inventoryLogs.length > 0) {
+    if (quote.items.length > 0) {
+      const updatedVariants = await tx.productVariant.findMany({
+        where: { id: { in: quote.items.map((it) => it.variantId) } },
+        select: { id: true, stock: true },
+      });
+      const stockMap = new Map(updatedVariants.map((v) => [v.id, v.stock]));
+      for (const item of quote.items) {
+        const newStock = stockMap.get(item.variantId) ?? Math.max(0, item.availableStock - item.quantity);
+        inventoryLogs.push({
+          variantId: item.variantId,
+          delta: -item.quantity,
+          previousStock: newStock + item.quantity,
+          newStock,
+          reason: "ORDER_RESERVATION",
+          referenceId: orderNumber,
+        });
+      }
       await tx.inventoryLog.createMany({ data: inventoryLogs });
     }
 
     if (quote.couponCode) {
-      const coupon = await tx.coupon.findUnique({
-        where: { code: quote.couponCode },
-        select: { usageLimit: true },
-      });
-      if (coupon && coupon.usageLimit !== null) {
+      if (quote.couponUsageLimit !== null && quote.couponUsageLimit !== undefined) {
         const couponRes = await tx.coupon.updateMany({
           where: {
             code: quote.couponCode,
             isActive: true,
-            usedCount: { lt: coupon.usageLimit },
+            usedCount: { lt: quote.couponUsageLimit },
           },
           data: { usedCount: { increment: 1 } },
         });
@@ -222,13 +218,6 @@ async function persistOrderAndDecrementStock(params: {
 }
 
 export async function POST(request: Request) {
-  const rl = await checkRateLimit(`checkout:${getClientIp(request)}`, 12, 60_000);
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { ok: false, error: "Too many checkout attempts. Please wait a minute." },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
-    );
-  }
   if (!isDatabaseConfigured()) {
     return apiError("Database is not configured. Connect MongoDB Atlas before placing orders.", 503);
   }
@@ -236,103 +225,134 @@ export async function POST(request: Request) {
   const attemptId =
     request.headers.get("x-checkout-attempt-id")?.trim().slice(0, 80) ||
     `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const reqStartMs = performance.now();
 
   try {
-    const guestSessionId = (await readCookieValue(GUEST_CART_COOKIE, request)) ?? null;
+    const preTxStartMs = performance.now();
     const idempotencyKey = request.headers.get("idempotency-key")?.trim().slice(0, 120) || null;
+    const rateLimitKey = `checkout:${getClientIp(request)}`;
 
-    if (idempotencyKey) {
-      const existingOrder = await prisma.order.findFirst({
-        where: {
-          idempotencyKey,
-          fulfillmentStatus: { not: "CANCELLED" },
+    const [rl, guestSessionId, existingOrder, settings, session, body] = await Promise.all([
+      checkRateLimit(rateLimitKey, 12, 60_000),
+      readCookieValue(GUEST_CART_COOKIE, request).then((v) => v ?? null),
+      idempotencyKey
+        ? prisma.order.findFirst({
+            where: {
+              idempotencyKey,
+              fulfillmentStatus: { not: "CANCELLED" },
+            },
+            include: { items: true, payments: true },
+            orderBy: { createdAt: "desc" },
+          })
+        : Promise.resolve(null),
+      prisma.siteSettings.findUnique({
+        where: { key: "default" },
+        select: {
+          codEnabled: true,
+          shippingCharge: true,
+          freeShippingThreshold: true,
+          taxPercentage: true,
         },
-        include: { items: true, payments: true },
-        orderBy: { createdAt: "desc" },
+      }),
+      getCustomerSession(request),
+      request.json(),
+    ]);
+
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many checkout attempts. Please wait a minute." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+      );
+    }
+
+    if (existingOrder) {
+      const orderAccessToken = await signOrderAccessToken({
+        orderId: existingOrder.id,
+        orderNumber: existingOrder.orderNumber,
       });
 
-      if (existingOrder) {
-        const orderAccessToken = await signOrderAccessToken({
-          orderId: existingOrder.id,
-          orderNumber: existingOrder.orderNumber,
+      if (
+        existingOrder.paymentStatus === "CAPTURED" ||
+        existingOrder.paymentMethod === "COD"
+      ) {
+        const res = NextResponse.json({
+          ok: true,
+          attemptId,
+          order: existingOrder,
+          alreadyPaid: existingOrder.paymentStatus === "CAPTURED",
+          idempotentReplay: true,
+          orderAccessToken,
+          perf: { totalMs: Math.round(performance.now() - reqStartMs), idempotentReplay: true },
         });
+        res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
+        return res;
+      }
 
-        if (
-          existingOrder.paymentStatus === "CAPTURED" ||
-          existingOrder.paymentMethod === "COD"
-        ) {
-          const res = NextResponse.json({
-            ok: true,
+      const existingRzpPayment = existingOrder.payments.find(
+        (p) => p.provider === "razorpay" && Boolean(p.providerOrderId),
+      );
+      const isUnexpired =
+        !existingOrder.reservedUntil || existingOrder.reservedUntil > new Date();
+
+      if (existingRzpPayment?.providerOrderId && isUnexpired) {
+        const rzpConfig = await razorpayProvider.getConfig();
+        const meta = extractOrderCartMeta(existingRzpPayment.rawPayload);
+        const publicKeyId = meta.publicKeyId || rzpConfig.keyId;
+        if (!publicKeyId) {
+          console.error("[checkout/orders] Missing public Key ID on idempotent replay", {
             attemptId,
-            order: existingOrder,
-            alreadyPaid: existingOrder.paymentStatus === "CAPTURED",
-            idempotentReplay: true,
-            orderAccessToken,
+            orderNumber: existingOrder.orderNumber,
+            mode: rzpConfig.mode,
           });
-          res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
-          return res;
-        }
-
-        const existingRzpPayment = existingOrder.payments.find(
-          (p) => p.provider === "razorpay" && Boolean(p.providerOrderId),
-        );
-        const isUnexpired =
-          !existingOrder.reservedUntil || existingOrder.reservedUntil > new Date();
-
-        if (existingRzpPayment?.providerOrderId && isUnexpired) {
-          const rzpConfig = await razorpayProvider.getConfig();
-          const meta = extractOrderCartMeta(existingRzpPayment.rawPayload);
-          const publicKeyId = meta.publicKeyId || rzpConfig.keyId;
-          if (!publicKeyId) {
-            console.error("[checkout/orders] Missing public Key ID on idempotent replay", {
-              attemptId,
-              orderNumber: existingOrder.orderNumber,
-              mode: rzpConfig.mode,
-            });
-            return apiError(
-              "Payment gateway configuration is incomplete. Please contact support or retry shortly.",
-              503,
-              { attemptId, diagnosticCode: "RAZORPAY_MISSING_KEY" },
-            );
-          }
-
-          const res = NextResponse.json({
-            ok: true,
-            attemptId,
-            order: existingOrder,
-            idempotentReplay: true,
-            orderAccessToken,
-            razorpay: {
-              provider: "razorpay",
-              providerOrderId: existingRzpPayment.providerOrderId,
-              amountInPaise: Math.round(existingOrder.totalAmount * 100),
-              currency: "INR",
-              publicKeyId,
-              mode:
-                existingRzpPayment.mode === "live" || existingRzpPayment.mode === "test"
-                  ? existingRzpPayment.mode
-                  : rzpConfig.mode,
-            },
-          });
-          res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
-          return res;
-        }
-
-        if (
-          existingOrder.paymentMethod === "RAZORPAY" &&
-          existingOrder.paymentStatus === "PENDING" &&
-          Date.now() - existingOrder.createdAt.getTime() < 15_000
-        ) {
           return apiError(
-            "Your payment order is currently being initialized. Please wait a moment.",
-            409,
-            { attemptId, diagnosticCode: "CHECKOUT_IN_PROGRESS" },
+            "Payment gateway configuration is incomplete. Please contact support or retry shortly.",
+            503,
+            { attemptId, diagnosticCode: "RAZORPAY_MISSING_KEY" },
           );
         }
+
+        const totalMs = Math.round(performance.now() - reqStartMs);
+        console.info("[checkout/orders] perf idempotentReplay", {
+          attemptId,
+          orderNumber: existingOrder.orderNumber,
+          totalMs,
+        });
+        const res = NextResponse.json({
+          ok: true,
+          attemptId,
+          order: existingOrder,
+          idempotentReplay: true,
+          orderAccessToken,
+          perf: { totalMs, idempotentReplay: true },
+          razorpay: {
+            provider: "razorpay",
+            providerOrderId: existingRzpPayment.providerOrderId,
+            amountInPaise: Math.round(existingOrder.totalAmount * 100),
+            currency: "INR",
+            publicKeyId,
+            mode:
+              existingRzpPayment.mode === "live" || existingRzpPayment.mode === "test"
+                ? existingRzpPayment.mode
+                : rzpConfig.mode,
+          },
+        });
+        res.cookies.set(ORDER_ACCESS_COOKIE, orderAccessToken, cookieOptions(60 * 60 * 24));
+        return res;
+      }
+
+      if (
+        existingOrder.paymentMethod === "RAZORPAY" &&
+        existingOrder.paymentStatus === "PENDING" &&
+        Date.now() - existingOrder.createdAt.getTime() < 15_000
+      ) {
+        return apiError(
+          "Your payment order is currently being initialized. Please wait a moment.",
+          409,
+          { attemptId, diagnosticCode: "CHECKOUT_IN_PROGRESS" },
+        );
       }
     }
 
-    const body = await request.json();
     const parsed = checkoutOrderSchema.safeParse(body);
     if (!parsed.success) {
       return apiError(parsed.error.issues[0]?.message || "Invalid checkout details", 400, {
@@ -342,7 +362,6 @@ export async function POST(request: Request) {
     }
 
     const { address, paymentMethod, couponCode, notes, items } = parsed.data;
-    const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
     const rzpConfig = await razorpayProvider.getConfig();
 
     if (paymentMethod === "COD" && !settings?.codEnabled) {
@@ -369,7 +388,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const quote = await calculateOrderQuote({ items, couponCode });
+    const preTxMs = Math.round(performance.now() - preTxStartMs);
+    const quoteStartMs = performance.now();
+    const quote = await calculateOrderQuote({
+      items,
+      couponCode,
+      prefetchedSettings: settings
+        ? {
+            shippingCharge: settings.shippingCharge,
+            freeShippingThreshold: settings.freeShippingThreshold,
+            taxPercentage: settings.taxPercentage,
+          }
+        : null,
+    });
+    const quoteMs = Math.round(performance.now() - quoteStartMs);
+
     const amountInPaise = Math.round(quote.totalAmount * 100);
     if (
       paymentMethod === "RAZORPAY" &&
@@ -389,12 +422,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const session = await getCustomerSession(request);
     const orderNumber = generateOrderNumber();
     const normalizedPhone = normalizeIndianPhone(address.phone);
     const reservedUntil =
       paymentMethod === "RAZORPAY" ? new Date(Date.now() + 20 * 60_000) : null;
 
+    const persistStartMs = performance.now();
     let createdOrder;
     try {
       createdOrder = await prisma.$transaction(
@@ -440,44 +473,63 @@ export async function POST(request: Request) {
         guestSessionId,
       });
     }
-
-    const orderAccessToken = await signOrderAccessToken({
-      orderId: createdOrder.id,
-      orderNumber: createdOrder.orderNumber,
-    });
+    const persistTxMs = Math.round(performance.now() - persistStartMs);
 
     if (paymentMethod === "RAZORPAY") {
       try {
-        const gatewayOrder = await razorpayProvider.createOrder({
-          orderId: createdOrder.id,
-          orderNumber: createdOrder.orderNumber,
-          amountInPaise,
-          currency: "INR",
-          receipt: createdOrder.orderNumber,
-        });
+        const gatewayStartMs = performance.now();
+        const [gatewayOrder, orderAccessToken] = await Promise.all([
+          razorpayProvider.createOrder({
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.orderNumber,
+            amountInPaise,
+            currency: "INR",
+            receipt: createdOrder.orderNumber,
+          }),
+          signOrderAccessToken({
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.orderNumber,
+          }),
+        ]);
+        const gatewayCreateMs = Math.round(performance.now() - gatewayStartMs);
 
+        const postUpdateStartMs = performance.now();
         const paymentRecord = createdOrder.payments[0];
-        if (paymentRecord) {
-          await prisma.payment.update({
-            where: { id: paymentRecord.id },
-            data: {
-              providerOrderId: gatewayOrder.providerOrderId,
-              mode: gatewayOrder.mode,
-              status: "INITIATED",
-              rawPayload: mergePaymentRawPayload(paymentRecord.rawPayload, {
-                attemptId,
-                publicKeyId: gatewayOrder.publicKeyId,
-                mode: gatewayOrder.mode,
-              }),
-            },
-          });
-        }
-
-        await prisma.order.update({
-          where: { id: createdOrder.id },
-          data: { paymentStatus: "INITIATED" },
-        });
+        await Promise.all([
+          paymentRecord
+            ? prisma.payment.update({
+                where: { id: paymentRecord.id },
+                data: {
+                  providerOrderId: gatewayOrder.providerOrderId,
+                  mode: gatewayOrder.mode,
+                  status: "INITIATED",
+                  rawPayload: mergePaymentRawPayload(paymentRecord.rawPayload, {
+                    attemptId,
+                    publicKeyId: gatewayOrder.publicKeyId,
+                    mode: gatewayOrder.mode,
+                  }),
+                },
+              })
+            : Promise.resolve(null),
+          prisma.order.update({
+            where: { id: createdOrder.id },
+            data: { paymentStatus: "INITIATED" },
+          }),
+        ]);
+        const postUpdateMs = Math.round(performance.now() - postUpdateStartMs);
         createdOrder.paymentStatus = "INITIATED";
+
+        const totalMs = Math.round(performance.now() - reqStartMs);
+        console.info("[checkout/orders] perf", {
+          attemptId,
+          orderNumber: createdOrder.orderNumber,
+          preTxMs,
+          quoteMs,
+          persistTxMs,
+          gatewayCreateMs,
+          postUpdateMs,
+          totalMs,
+        });
 
         const res = NextResponse.json(
           {
@@ -486,6 +538,14 @@ export async function POST(request: Request) {
             order: createdOrder,
             razorpay: gatewayOrder,
             orderAccessToken,
+            perf: {
+              preTxMs,
+              quoteMs,
+              persistTxMs,
+              gatewayCreateMs,
+              postUpdateMs,
+              totalMs,
+            },
           },
           { status: 201 },
         );
@@ -548,21 +608,32 @@ export async function POST(request: Request) {
       }
     }
 
-    // COD order: immediately clear purchased items from server-side cart and send confirmation
-    await clearPurchasedCartItems({
-      userId: session?.sub ?? null,
-      guestSessionId,
-      variantIds: createdOrder.items.map((it) => it.variantId),
-    });
+    // COD order: clear purchased items immediately and defer confirmation email log
+    const [orderAccessToken] = await Promise.all([
+      signOrderAccessToken({
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber,
+      }),
+      clearPurchasedCartItems({
+        userId: session?.sub ?? null,
+        guestSessionId,
+        variantIds: createdOrder.items.map((it) => it.variantId),
+      }),
+    ]);
 
-    await sendOrderConfirmationEmail({
+    const codEmailPayload = {
       orderNumber: createdOrder.orderNumber,
       guestName: createdOrder.guestName,
       guestEmail: createdOrder.guestEmail,
       totalAmount: createdOrder.totalAmount,
       paymentMethod: createdOrder.paymentMethod,
       items: createdOrder.items,
-    });
+    };
+    try {
+      after(() => sendOrderConfirmationEmail(codEmailPayload));
+    } catch {
+      void sendOrderConfirmationEmail(codEmailPayload);
+    }
 
     const res = NextResponse.json(
       { ok: true, attemptId, order: createdOrder, orderAccessToken },

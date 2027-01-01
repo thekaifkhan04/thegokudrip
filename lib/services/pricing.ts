@@ -26,12 +26,20 @@ export interface OrderPricingQuote {
   taxAmount: number;
   totalAmount: number;
   couponCode: string | null;
+  couponUsageLimit?: number | null;
   couponMessage?: string;
+}
+
+export interface PrefetchedPricingSettings {
+  shippingCharge: number;
+  freeShippingThreshold: number;
+  taxPercentage: number;
 }
 
 export async function calculateOrderQuote(params: {
   items: { productId: string; variantId: string; quantity: number }[];
   couponCode?: string | null;
+  prefetchedSettings?: PrefetchedPricingSettings | null;
 }): Promise<OrderPricingQuote> {
   if (!params.items.length) {
     throw new Error("Cart is empty.");
@@ -46,16 +54,31 @@ export async function calculateOrderQuote(params: {
   }
 
   const variantIds = Array.from(new Set(params.items.map((i) => i.variantId)));
-  const variants = await prisma.productVariant.findMany({
-    where: { id: { in: variantIds }, isActive: true },
-    include: {
-      product: {
-        include: {
-          images: { orderBy: { sortOrder: "asc" } },
+  const rawCode = params.couponCode?.trim().toUpperCase();
+
+  const [variants, fetchedSettings, coupon] = await Promise.all([
+    prisma.productVariant.findMany({
+      where: { id: { in: variantIds }, isActive: true },
+      include: {
+        product: {
+          include: {
+            images: { orderBy: { sortOrder: "asc" } },
+          },
         },
       },
-    },
-  });
+    }),
+    params.prefetchedSettings !== undefined
+      ? Promise.resolve(params.prefetchedSettings)
+      : prisma.siteSettings.findUnique({
+          where: { key: "default" },
+          select: {
+            shippingCharge: true,
+            freeShippingThreshold: true,
+            taxPercentage: true,
+          },
+        }),
+    rawCode ? prisma.coupon.findUnique({ where: { code: rawCode } }) : Promise.resolve(null),
+  ]);
 
   const variantMap = new Map(variants.map((v) => [v.id, v]));
   const pricedItems: PricedLineItem[] = [];
@@ -99,18 +122,17 @@ export async function calculateOrderQuote(params: {
     pricedItems.reduce((acc, row) => acc + row.totalPrice, 0) * 100,
   ) / 100;
 
-  const settings = await prisma.siteSettings.findUnique({ where: { key: "default" } });
+  const settings = fetchedSettings;
   const baseShipping = settings?.shippingCharge ?? 0;
   const freeThreshold = settings?.freeShippingThreshold ?? 0;
   const taxPct = settings?.taxPercentage ?? 0;
 
   let discountAmount = 0;
   let appliedCouponCode: string | null = null;
+  let couponUsageLimit: number | null = null;
   let couponMessage: string | undefined;
 
-  const rawCode = params.couponCode?.trim().toUpperCase();
   if (rawCode) {
-    const coupon = await prisma.coupon.findUnique({ where: { code: rawCode } });
     if (!coupon || !coupon.isActive) {
       throw new Error(`Coupon "${rawCode}" is invalid or inactive.`);
     }
@@ -155,6 +177,7 @@ export async function calculateOrderQuote(params: {
 
     discountAmount = Math.round(discountAmount * 100) / 100;
     appliedCouponCode = coupon.code;
+    couponUsageLimit = coupon.usageLimit ?? null;
     couponMessage = `Applied ${coupon.code} (-₹${Math.round(discountAmount)})`;
   }
 
@@ -175,6 +198,7 @@ export async function calculateOrderQuote(params: {
     taxAmount,
     totalAmount,
     couponCode: appliedCouponCode,
+    couponUsageLimit,
     couponMessage,
   };
 }

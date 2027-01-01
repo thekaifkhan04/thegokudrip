@@ -19,23 +19,43 @@ interface TrackedOrder {
 
 export default function TrackOrderPage() {
   const [orderNumber, setOrderNumber] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    const param = new URLSearchParams(window.location.search).get("orderNumber");
-    if (param) {
-      Promise.resolve().then(() => {
-        if (active) setOrderNumber(param.trim().toUpperCase());
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, []);
   const [email, setEmail] = useState("");
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams(window.location.search);
+    const paramOrder = params.get("orderNumber")?.trim().toUpperCase() || "";
+    const paramEmail = params.get("email")?.trim() || "";
+    if (!paramOrder) return () => { active = false; };
+
+    Promise.resolve().then(async () => {
+      if (!active) return;
+      setOrderNumber(paramOrder);
+      if (paramEmail) setEmail(paramEmail);
+      setLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          orderNumber: paramOrder,
+          ...(paramEmail ? { email: paramEmail } : {}),
+        });
+        const res = await fetch(`/api/orders/track?${qs.toString()}`);
+        const data = await res.json();
+        if (active && res.ok && data?.ok && data.order) {
+          setOrder(data.order);
+        }
+      } catch {
+        // Fallback silently to manual email lookup form
+      } finally {
+        if (active) setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [returnReason, setReturnReason] = useState("");
   const [returnDetails, setReturnDetails] = useState("");
