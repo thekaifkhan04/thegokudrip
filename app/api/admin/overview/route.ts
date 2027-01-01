@@ -14,7 +14,7 @@ function formatDayLabel(isoDate: string): string {
 function getUtcWeekStart(date: Date): string {
   const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const day = copy.getUTCDay();
-  const diff = (day + 6) % 7; // Monday start
+  const diff = (day + 6) % 7;
   copy.setUTCDate(copy.getUTCDate() - diff);
   return copy.toISOString().slice(0, 10);
 }
@@ -26,7 +26,6 @@ export async function GET(request?: Request) {
 
     const [
       ordersMeta,
-      recentOrders,
       customerCount,
       productCount,
       outOfStockCount,
@@ -45,29 +44,6 @@ export async function GET(request?: Request) {
           paymentStatus: true,
           fulfillmentStatus: true,
           createdAt: true,
-        },
-      }),
-      prisma.order.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 8,
-        select: {
-          id: true,
-          orderNumber: true,
-          guestName: true,
-          guestEmail: true,
-          totalAmount: true,
-          paymentMethod: true,
-          paymentStatus: true,
-          fulfillmentStatus: true,
-          createdAt: true,
-          items: {
-            select: {
-              id: true,
-              productName: true,
-              size: true,
-              quantity: true,
-            },
-          },
         },
       }),
       prisma.user.count(),
@@ -119,7 +95,6 @@ export async function GET(request?: Request) {
       statusCounts.SHIPPED +
       statusCounts.OUT_FOR_DELIVERY;
 
-    // Daily (14d), Weekly (8w), Monthly (6m) sales analytics buckets from real DB orders
     const now = new Date();
     const dailyMap = new Map<string, { key: string; label: string; revenue: number; orders: number }>();
     for (let i = 13; i >= 0; i--) {
@@ -199,7 +174,6 @@ export async function GET(request?: Request) {
           { status: "CANCELLED", label: "Cancelled", count: statusCounts.CANCELLED },
         ],
         lowStockVariants,
-        recentOrders,
         salesAnalytics: {
           daily: Array.from(dailyMap.values()),
           weekly: Array.from(weeklyMap.values()),

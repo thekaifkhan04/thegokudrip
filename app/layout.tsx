@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Syncopate, Plus_Jakarta_Sans } from "next/font/google";
+import { preconnect } from "react-dom";
 import "./globals.css";
 import { StoreProvider } from "@/store/store-context";
 import { ConditionalNavbar } from "@/components/navigation/ConditionalNavbar";
@@ -9,7 +10,7 @@ import { RouteTransitionOverlay } from "@/components/navigation/RouteTransitionO
 import { getLayoutNavigation, getPublicSiteSettings } from "@/lib/services/storefront";
 import { themeConfigToCssVars } from "@/lib/theme";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 const syncopate = Syncopate({
   variable: "--font-syncopate",
@@ -67,6 +68,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  preconnect("https://res.cloudinary.com");
   const [settings, { categories, collections }] = await Promise.all([
     getPublicSiteSettings(),
     getLayoutNavigation(),

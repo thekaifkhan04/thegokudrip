@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { queryShopProducts } from "@/lib/services/storefront";
 import { ShopCatalogClient } from "@/components/products/ShopCatalogClient";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export async function generateMetadata({
   params,

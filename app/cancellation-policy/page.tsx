@@ -3,7 +3,7 @@ import React from "react";
 import { getPolicyBySlug } from "@/lib/services/storefront";
 import { PolicyDocumentView } from "@/components/policies/PolicyDocumentView";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Cancellation Policy",

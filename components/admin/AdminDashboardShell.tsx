@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   FileText,
   FolderTree,
@@ -208,7 +210,6 @@ export function AdminDashboardShell() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [admin, setAdmin] = useState<{ name: string; email: string; role: string } | null>(null);
   const [tab, setTab] = useState<TabId>("overview");
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   // Toast feedback
   const [toast, setToast] = useState<{ id: number; type: "success" | "error"; message: string } | null>(
@@ -264,7 +265,9 @@ export function AdminDashboardShell() {
   const adminRoleRef = useRef<string | null>(null);
   const [loadedDomains, setLoadedDomains] = useState<Record<string, boolean>>({});
   const [loadingDomains, setLoadingDomains] = useState<Record<string, boolean>>({});
-  const activeTabBtnRef = useRef<HTMLButtonElement | null>(null);
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   const markDomainLoaded = useCallback((domain: DomainKey) => {
     loadedDomainsRef.current.add(domain);
@@ -459,10 +462,37 @@ export function AdminDashboardShell() {
     [fetchDomain],
   );
 
+  const updateNavScrollIndicators = useCallback(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const scrollNavBy = useCallback((delta: number) => {
+    navScrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    const raf = window.requestAnimationFrame(updateNavScrollIndicators);
+    window.addEventListener("resize", updateNavScrollIndicators);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updateNavScrollIndicators);
+    };
+  }, [updateNavScrollIndicators, admin]);
+
   const bootstrapSession = useCallback(async () => {
     try {
+      // Launch auth session check + overview fetch in parallel to shave an entire round-trip on open
+      const overviewPreFetch = fetch("/api/admin/overview", { cache: "no-store" })
+        .then(async (r) => (r.ok ? r.json() : null))
+        .catch(() => null);
       const meRes = await fetch("/api/admin/auth/me", { cache: "no-store" });
       const meData = await meRes.json();
+
       if (!meData?.admin) {
         adminRoleRef.current = null;
         setAdmin(null);
@@ -474,18 +504,25 @@ export function AdminDashboardShell() {
       setAdmin(meData.admin);
       setCheckingAuth(false);
 
-      // Load Overview first (1 fast request), then softly prefetch common sections when idle
-      await fetchDomain("overview", true);
+      const ovData = await overviewPreFetch;
+      if (ovData?.ok) {
+        setOverview(ovData);
+        markDomainLoaded("overview");
+      } else {
+        await fetchDomain("overview", true);
+      }
+
       setTimeout(() => {
         void fetchDomain("orders");
         void fetchDomain("products");
         void fetchDomain("coupons");
-      }, 350);
+        void fetchDomain("settings");
+      }, 200);
     } catch {
       setAdmin(null);
       setCheckingAuth(false);
     }
-  }, [fetchDomain]);
+  }, [fetchDomain, markDomainLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -501,15 +538,22 @@ export function AdminDashboardShell() {
     (nextTab: TabId) => {
       setTab(nextTab);
       void ensureTabData(nextTab);
+      const container = navScrollRef.current;
+      const btn = container?.querySelector(`[data-admin-tab="${nextTab}"]`) as HTMLElement | null;
+      if (container && btn) {
+        const cLeft = container.scrollLeft;
+        const cRight = cLeft + container.clientWidth;
+        const bLeft = btn.offsetLeft;
+        const bRight = bLeft + btn.offsetWidth;
+        if (bLeft < cLeft + 24) {
+          container.scrollTo({ left: Math.max(0, bLeft - 24), behavior: "smooth" });
+        } else if (bRight > cRight - 24) {
+          container.scrollTo({ left: bRight - container.clientWidth + 24, behavior: "smooth" });
+        }
+      }
     },
     [ensureTabData],
   );
-
-  useEffect(() => {
-    if (activeTabBtnRef.current) {
-      activeTabBtnRef.current.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-    }
-  }, [tab]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -668,20 +712,35 @@ export function AdminDashboardShell() {
         </div>
       </header>
 
-      {/* Clean Responsive Navigation (Wraps cleanly on md+, scrolls smoothly on small viewports) */}
+      {/* Single-Line Smooth Horizontal Navigation Rail (with Left/Right scroll buttons) */}
       <nav
         aria-label="Admin sections"
         className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E4EAF2]"
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-2 overflow-x-auto md:overflow-visible no-scrollbar">
-          <div className="flex md:flex-wrap items-center gap-1.5 min-w-max md:min-w-0">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2 flex items-center gap-1.5">
+          {canScrollLeft && (
+            <button
+              type="button"
+              onClick={() => scrollNavBy(-280)}
+              aria-label="Scroll sections left"
+              className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#E4EAF2] bg-white text-[#07111F] hover:border-[#1677FF] hover:text-[#1677FF] flex-shrink-0 shadow-xs transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+
+          <div
+            ref={navScrollRef}
+            onScroll={updateNavScrollIndicators}
+            className="flex-1 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth"
+          >
             {tabs.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
               return (
                 <button
                   key={t.id}
-                  ref={active ? activeTabBtnRef : null}
+                  data-admin-tab={t.id}
                   type="button"
                   onClick={() => switchTab(t.id)}
                   onMouseEnter={() => {
@@ -690,7 +749,7 @@ export function AdminDashboardShell() {
                   onFocus={() => {
                     void ensureTabData(t.id);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
                     active
                       ? "bg-[#1677FF] text-white shadow-[0_2px_8px_rgba(22,119,255,0.28)]"
                       : "text-[#5C6675] hover:text-[#07111F] hover:bg-[#F5F8FC]"
@@ -711,6 +770,17 @@ export function AdminDashboardShell() {
               );
             })}
           </div>
+
+          {canScrollRight && (
+            <button
+              type="button"
+              onClick={() => scrollNavBy(280)}
+              aria-label="Scroll sections right"
+              className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#E4EAF2] bg-white text-[#07111F] hover:border-[#1677FF] hover:text-[#1677FF] flex-shrink-0 shadow-xs transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </nav>
 
@@ -721,10 +791,6 @@ export function AdminDashboardShell() {
             overview ? (
               <AdminOverviewView
                 overview={overview}
-                onViewOrder={(orderId) => {
-                  setSelectedOrderId(orderId);
-                  switchTab("orders");
-                }}
                 onNavigateTab={(target) => switchTab(target)}
               />
             ) : (
@@ -885,9 +951,7 @@ export function AdminDashboardShell() {
               <AdminSectionSkeleton label="Loading Orders & Returns..." />
             ) : (
               <AdminOrdersManager
-                key={selectedOrderId || "orders-default"}
                 orders={orders}
-                initialSelectedOrderId={selectedOrderId}
                 onReload={() => reloadDomains("orders", "overview")}
                 onOrderUpdated={(updatedOrder) => {
                   setOrders((prev) =>
