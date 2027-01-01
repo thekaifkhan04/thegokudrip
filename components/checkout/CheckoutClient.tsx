@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock, ShieldCheck, Truck } from "lucide-react";
+import { AlertCircle, Lock, RefreshCw, ShieldCheck, Truck, X } from "lucide-react";
 import { useStore } from "@/store/store-context";
 import { checkoutAddressSchema } from "@/lib/validations/schemas";
 import { formatINR } from "@/lib/utils/format";
@@ -26,17 +26,59 @@ interface ServerQuote {
   couponMessage?: string;
 }
 
+interface PendingCheckoutSession {
+  orderId: string;
+  orderNumber: string;
+  token: string;
+  variantIds: string[];
+  paymentStatus?: string;
+}
+
 declare global {
   interface Window {
     Razorpay?: new (options: Record<string, unknown>) => {
       open: () => void;
+      on?: (event: string, callback: (resp: unknown) => void) => void;
     };
+  }
+}
+
+const DRAFT_STORAGE_KEY = "tgd_checkout_draft";
+const IDEMPOTENCY_STORAGE_KEY = "tgd_checkout_idempotency";
+const PENDING_CHECKOUT_KEY = "tgd_pending_checkout";
+
+function getOrCreateCheckoutIdempotencyKey(fingerprint: string, forceRotate = false): string {
+  try {
+    if (!forceRotate) {
+      const raw = window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { key?: string; fingerprint?: string };
+        if (parsed.key && parsed.fingerprint === fingerprint) {
+          return parsed.key;
+        }
+      }
+    }
+    const nextKey = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(
+      IDEMPOTENCY_STORAGE_KEY,
+      JSON.stringify({ key: nextKey, fingerprint }),
+    );
+    return nextKey;
+  } catch {
+    return `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   }
 }
 
 export default function CheckoutClient({ settings }: { settings: PublicSiteSettings }) {
   const router = useRouter();
-  const { cart, couponCode, setCouponCode, clearCart, notify, isReconcilingCart } = useStore();
+  const {
+    cart,
+    couponCode,
+    setCouponCode,
+    removePurchasedItems,
+    notify,
+    isReconcilingCart,
+  } = useStore();
   const hasPreviewItems = cart.some(
     (i) => !isValidObjectId(i.productId) || !isValidObjectId(i.variantId),
   );
@@ -49,12 +91,31 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   const [quote, setQuote] = useState<ServerQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [paymentStage, setPaymentStage] = useState<
+    "idle" | "creating" | "gateway_open" | "verifying" | "redirecting" | "attention"
+  >("idle");
+  const [checkoutBanner, setCheckoutBanner] = useState<{
+    tone: "error" | "info";
+    message: string;
+    pendingOrderNumber?: string;
+    pendingToken?: string;
+  } | null>(null);
   const [redirectingOrder, setRedirectingOrder] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+
+  const cartFingerprint = useMemo(() => {
+    const itemsKey = cart
+      .map((i) => `${i.productId}:${i.variantId}:${i.quantity}`)
+      .sort()
+      .join("|");
+    return `${paymentMethod}::${couponCode || ""}::${itemsKey}`;
+  }, [cart, couponCode, paymentMethod]);
 
   const {
     register,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<AddressFormValues>({
     resolver: zodResolver(checkoutAddressSchema),
@@ -71,8 +132,42 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     },
   });
 
+  // Restore saved checkout draft first, then fill signed-in profile defaults if empty
   useEffect(() => {
     let active = true;
+    let restoredFields: Partial<AddressFormValues> = {};
+    try {
+      const rawDraft = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      if (rawDraft) {
+        const draft = JSON.parse(rawDraft) as Partial<AddressFormValues> & { notes?: string };
+        restoredFields = draft;
+        const fieldKeys: (keyof AddressFormValues)[] = [
+          "fullName",
+          "email",
+          "phone",
+          "houseNumber",
+          "street",
+          "landmark",
+          "city",
+          "state",
+          "pinCode",
+        ];
+        for (const k of fieldKeys) {
+          const val = draft[k];
+          if (typeof val === "string" && val.trim()) {
+            setValue(k, val);
+          }
+        }
+        if (typeof draft.notes === "string" && draft.notes) {
+          Promise.resolve().then(() => {
+            if (active) setNotes(draft.notes || "");
+          });
+        }
+      }
+    } catch {
+      // ignore invalid sessionStorage
+    }
+
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((me) => {
@@ -82,18 +177,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       .then((data) => {
         if (!active || !data) return;
         if (data?.user) {
-          setValue("fullName", data.user.name || "");
-          setValue("email", data.user.email || "");
-          if (data.user.phone) setValue("phone", data.user.phone);
+          if (!restoredFields.fullName && data.user.name) setValue("fullName", data.user.name);
+          if (!restoredFields.email && data.user.email) setValue("email", data.user.email);
+          if (!restoredFields.phone && data.user.phone) setValue("phone", data.user.phone);
         }
         const def = data?.addresses?.[0];
         if (def) {
-          setValue("houseNumber", def.houseNumber || "");
-          setValue("street", def.street || "");
-          setValue("landmark", def.landmark || "");
-          setValue("city", def.city || "");
-          setValue("state", def.state || "");
-          setValue("pinCode", def.pinCode || "");
+          if (!restoredFields.houseNumber && def.houseNumber) setValue("houseNumber", def.houseNumber);
+          if (!restoredFields.street && def.street) setValue("street", def.street);
+          if (!restoredFields.landmark && def.landmark) setValue("landmark", def.landmark);
+          if (!restoredFields.city && def.city) setValue("city", def.city);
+          if (!restoredFields.state && def.state) setValue("state", def.state);
+          if (!restoredFields.pinCode && def.pinCode) setValue("pinCode", def.pinCode);
         }
       })
       .catch(() => {});
@@ -103,11 +198,85 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
     };
   }, [setValue]);
 
+  // Persist form draft across refreshes and failed attempts
+  const saveDraft = (values: AddressFormValues, nextNotes: string) => {
+    try {
+      window.sessionStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({ ...values, notes: nextNotes }),
+      );
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  // Check if an interrupted pending Razorpay order exists on reload
+  useEffect(() => {
+    let active = true;
+    try {
+      const pendingRaw = window.sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+      if (!pendingRaw) return;
+      const pending = JSON.parse(pendingRaw) as PendingCheckoutSession;
+      if (!pending?.orderNumber) return;
+
+      const qs = new URLSearchParams({
+        orderNumber: pending.orderNumber,
+        reconcile: "1",
+        ...(pending.token ? { token: pending.token } : {}),
+      });
+      fetch(`/api/checkout/orders/status?${qs.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!active || !data?.ok || !data.order) return;
+          if (data.order.paymentStatus === "CAPTURED") {
+            removePurchasedItems(
+              Array.isArray(data.order.items)
+                ? data.order.items.map((it: { variantId: string }) => it.variantId)
+                : pending.variantIds,
+            );
+            window.sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+            window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+            setRedirectingOrder(data.order.orderNumber);
+            router.replace(
+              `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
+            );
+          } else if (
+            ["INITIATED", "AUTHORIZED"].includes(data.order.paymentStatus) &&
+            data.order.fulfillmentStatus !== "CANCELLED"
+          ) {
+            setCheckoutBanner({
+              tone: "info",
+              message: `Pending payment found for order ${data.order.orderNumber}. Click "Pay & Place Order" to retry, or check if Razorpay already confirmed it.`,
+              pendingOrderNumber: data.order.orderNumber,
+              pendingToken: pending.token,
+            });
+          } else if (data.order.paymentStatus === "FAILED") {
+            setCheckoutBanner({
+              tone: "error",
+              message:
+                data.order.failureReason ||
+                "Your previous payment attempt did not succeed. Your bag is intact — review your details and retry.",
+              pendingOrderNumber: data.order.orderNumber,
+              pendingToken: pending.token,
+            });
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // ignore
+    }
+    return () => {
+      active = false;
+    };
+  }, [removePurchasedItems, router]);
+
   const refreshQuote = async (code: string) => {
     if (cart.length === 0 || isReconcilingCart) return;
     if (hasPreviewItems) {
       setQuote(null);
-      setQuoteError("Offline preview mode: live totals and coupons require an active database connection.");
+      setQuoteError(
+        "Offline preview mode: live totals and coupons require an active database connection.",
+      );
       return;
     }
     setQuoteError("");
@@ -138,16 +307,19 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
   useEffect(() => {
     let active = true;
-    if (cart.length === 0 || isReconcilingCart)
+    if (cart.length === 0 || isReconcilingCart) {
       return () => {
         active = false;
       };
+    }
 
     if (hasPreviewItems) {
       Promise.resolve().then(() => {
         if (active) {
           setQuote(null);
-          setQuoteError("Offline preview mode: live totals and coupons require an active database connection.");
+          setQuoteError(
+            "Offline preview mode: live totals and coupons require an active database connection.",
+          );
         }
       });
       return () => {
@@ -190,8 +362,18 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   const loadRazorpayScript = (): Promise<boolean> => {
     return new Promise((resolve) => {
       if (window.Razorpay) return resolve(true);
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+      );
+      if (existing) {
+        existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+        existing.addEventListener("error", () => resolve(false), { once: true });
+        window.setTimeout(() => resolve(Boolean(window.Razorpay)), 6000);
+        return;
+      }
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
       script.onload = () => resolve(true);
       script.onerror = () => resolve(false);
       document.body.appendChild(script);
@@ -199,20 +381,40 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
   };
 
   const onSubmit = async (address: AddressFormValues) => {
+    if (submitLockRef.current || submitting) return;
     if (cart.length === 0) {
       notify("Your cart is empty.", "error");
       return;
     }
+    if (hasPreviewItems) {
+      notify("Cannot place order in offline preview mode.", "error");
+      return;
+    }
 
+    submitLockRef.current = true;
     setSubmitting(true);
+    setPaymentStage("creating");
+    setCheckoutBanner(null);
+
+    const effectiveCoupon = couponInput.trim().toUpperCase() || couponCode || undefined;
+    if (effectiveCoupon && effectiveCoupon !== couponCode) {
+      setCouponCode(effectiveCoupon);
+    }
+
+    const idempotencyKey = getOrCreateCheckoutIdempotencyKey(cartFingerprint);
+    const purchasedVariantIds = cart.map((i) => i.variantId);
+
     try {
       const res = await fetch("/api/checkout/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
         body: JSON.stringify({
           address,
           paymentMethod,
-          couponCode: couponCode || undefined,
+          couponCode: effectiveCoupon,
           notes,
           items: cart.map((i) => ({
             productId: i.productId,
@@ -224,36 +426,91 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       const data = await res.json();
       if (!res.ok) {
         notify(data.error || "Could not place order.", "error");
+        setCheckoutBanner({
+          tone: "error",
+          message: data.error || "Could not create order. Please verify your details and try again.",
+        });
+        setPaymentStage("attention");
         setSubmitting(false);
+        submitLockRef.current = false;
+        return;
+      }
+
+      const orderNumber: string = data.order.orderNumber;
+      const orderId: string = data.order.id;
+      const orderToken: string = data.orderAccessToken || "";
+
+      // If this idempotent order was already paid, redirect straight to verified success receipt
+      if (data.alreadyPaid) {
+        setPaymentStage("redirecting");
+        setRedirectingOrder(orderNumber);
+        removePurchasedItems(purchasedVariantIds);
+        try {
+          window.sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+          window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {}
+        router.replace(`/checkout/success?orderNumber=${encodeURIComponent(orderNumber)}`);
         return;
       }
 
       if (paymentMethod === "COD") {
-        setRedirectingOrder(data.order.orderNumber);
-        clearCart();
-        router.replace(`/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`);
+        setPaymentStage("redirecting");
+        setRedirectingOrder(orderNumber);
+        removePurchasedItems(purchasedVariantIds);
+        try {
+          window.sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+          window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {}
+        router.replace(`/checkout/success?orderNumber=${encodeURIComponent(orderNumber)}`);
         return;
       }
 
       if (data.razorpay?.providerOrderId) {
+        try {
+          window.sessionStorage.setItem(
+            PENDING_CHECKOUT_KEY,
+            JSON.stringify({
+              orderId,
+              orderNumber,
+              token: orderToken,
+              variantIds: purchasedVariantIds,
+            } satisfies PendingCheckoutSession),
+          );
+        } catch {}
+
         const loaded = await loadRazorpayScript();
         if (!loaded || !window.Razorpay) {
-          notify("Unable to load Razorpay Checkout script.", "error");
+          notify("Unable to load Razorpay Checkout SDK. Please check your connection and retry.", "error");
+          setCheckoutBanner({
+            tone: "error",
+            message: "Could not load the Razorpay Checkout widget. Your cart is preserved — please retry.",
+            pendingOrderNumber: orderNumber,
+            pendingToken: orderToken,
+          });
+          setPaymentStage("attention");
           setSubmitting(false);
+          submitLockRef.current = false;
           return;
         }
 
+        setPaymentStage("gateway_open");
         const rzp = new window.Razorpay({
           key: data.razorpay.publicKeyId,
           amount: data.razorpay.amountInPaise,
           currency: data.razorpay.currency,
           name: settings.brandName,
-          description: `Order ${data.order.orderNumber}`,
+          description: `Order ${orderNumber}`,
           order_id: data.razorpay.providerOrderId,
           prefill: {
             name: address.fullName,
             email: address.email,
             contact: address.phone,
+          },
+          notes: {
+            orderNumber,
+            orderId,
           },
           theme: { color: "#07111F" },
           handler: async (response: {
@@ -261,54 +518,134 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
             razorpay_payment_id: string;
             razorpay_signature: string;
           }) => {
+            setPaymentStage("verifying");
             try {
               const verifyRes = await fetch("/api/payments/razorpay/verify", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  orderId: data.order.id,
+                  orderId,
                   ...response,
                 }),
               });
               const verifyData = await verifyRes.json();
-              if (!verifyRes.ok) {
-                notify(verifyData.error || "Payment verification failed.", "error");
-                setSubmitting(false);
+
+              if (verifyRes.status === 202 || verifyData?.pendingCapture) {
+                setPaymentStage("redirecting");
+                router.replace(
+                  `/checkout/pending?orderNumber=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(orderToken)}`,
+                );
                 return;
               }
-              setRedirectingOrder(data.order.orderNumber);
-              clearCart();
-              window.setTimeout(() => {
+
+              if (!verifyRes.ok) {
+                const errMsg = verifyData.error || "Payment verification failed.";
+                notify(errMsg, "error");
+                setPaymentStage("attention");
+                setSubmitting(false);
+                submitLockRef.current = false;
                 router.replace(
-                  `/checkout/success?orderNumber=${encodeURIComponent(data.order.orderNumber)}`,
+                  `/checkout/failed?orderNumber=${encodeURIComponent(orderNumber)}&reason=${encodeURIComponent(errMsg)}`,
                 );
+                return;
+              }
+
+              setPaymentStage("redirecting");
+              setRedirectingOrder(orderNumber);
+              removePurchasedItems(
+                Array.isArray(verifyData.cartClearedVariantIds)
+                  ? verifyData.cartClearedVariantIds
+                  : purchasedVariantIds,
+              );
+              try {
+                window.sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+                window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+                window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+              } catch {}
+              window.setTimeout(() => {
+                router.replace(`/checkout/success?orderNumber=${encodeURIComponent(orderNumber)}`);
               }, 80);
             } catch {
-              notify("Could not verify payment with the server. Please check Track Order.", "error");
-              setSubmitting(false);
+              // Network drop during callback verification -> safely reconcile on /checkout/pending
+              setPaymentStage("redirecting");
+              router.replace(
+                `/checkout/pending?orderNumber=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(orderToken)}`,
+              );
             }
           },
           modal: {
             ondismiss: () => {
               setSubmitting(false);
-              notify("Payment cancelled. Your order remains pending.", "default");
+              submitLockRef.current = false;
+              setPaymentStage("attention");
+              setCheckoutBanner({
+                tone: "info",
+                message: `Payment window closed for order ${orderNumber}. Click "Pay & Place Order" to retry, or check status if you already approved the payment in your UPI app.`,
+                pendingOrderNumber: orderNumber,
+                pendingToken: orderToken,
+              });
             },
           },
         });
-        if (typeof (rzp as unknown as { on?: (e: string, cb: (r: unknown) => void) => void }).on === "function") {
-          (rzp as unknown as { on: (e: string, cb: (r: unknown) => void) => void }).on(
-            "payment.failed",
-            () => {
-              setSubmitting(false);
-              notify("Payment failed or was declined. Please try again.", "error");
-            },
-          );
+
+        if (typeof rzp.on === "function") {
+          rzp.on("payment.failed", (resp: unknown) => {
+            const errObj =
+              resp && typeof resp === "object" && "error" in resp
+                ? (resp as {
+                    error?: {
+                      description?: string;
+                      metadata?: { payment_id?: string };
+                    };
+                  }).error
+                : undefined;
+            const reason =
+              errObj?.description || "Payment was declined by your bank or card issuer.";
+            const failedPaymentId = errObj?.metadata?.payment_id;
+
+            fetch("/api/checkout/orders/status", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                orderNumber,
+                token: orderToken,
+                action: "MARK_FAILED",
+                providerPaymentId: failedPaymentId,
+                reason,
+              }),
+            }).catch(() => {});
+
+            setSubmitting(false);
+            submitLockRef.current = false;
+            setPaymentStage("attention");
+            setCheckoutBanner({
+              tone: "error",
+              message: `${reason} Your bag is preserved — you can retry payment anytime.`,
+              pendingOrderNumber: orderNumber,
+              pendingToken: orderToken,
+            });
+            notify(reason, "error");
+          });
         }
-        rzp.open();
+
+        try {
+          rzp.open();
+        } catch {
+          setSubmitting(false);
+          submitLockRef.current = false;
+          setPaymentStage("attention");
+          notify("Could not open Razorpay payment modal. Please retry.", "error");
+        }
       }
     } catch {
       notify("Unexpected network error during checkout.", "error");
+      setCheckoutBanner({
+        tone: "error",
+        message: "Network interruption while contacting the server. Your bag is preserved — please retry.",
+      });
+      setPaymentStage("attention");
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   };
 
@@ -321,7 +658,7 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           </p>
           <h1 className="tgd-display-page">Preparing Confirmation</h1>
           <p className="text-sm text-[#7D8795]">
-            Order <strong className="text-[#07111F]">{redirectingOrder}</strong> has been placed. Redirecting you now...
+            Order <strong className="text-[#07111F]">{redirectingOrder}</strong> has been confirmed. Redirecting to your receipt...
           </p>
           <Link
             href={`/checkout/success?orderNumber=${encodeURIComponent(redirectingOrder)}`}
@@ -352,6 +689,17 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
       </div>
     );
   }
+
+  const submitLabel =
+    paymentStage === "creating"
+      ? "Creating Secure Order..."
+      : paymentStage === "gateway_open"
+        ? "Complete Payment in Razorpay..."
+        : paymentStage === "verifying"
+          ? "Verifying Payment..."
+          : paymentMethod === "COD"
+            ? "Place Order (Cash on Delivery)"
+            : "Pay & Place Order";
 
   return (
     <div className="bg-[#F5F8FC] min-h-screen py-10 sm:py-14 px-4 sm:px-6 lg:px-10">
@@ -387,7 +735,41 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
           </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {checkoutBanner && (
+          <div
+            role="alert"
+            className={`rounded-none border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              checkoutBanner.tone === "error"
+                ? "bg-red-50 border-red-200 text-red-900"
+                : "bg-white border-[#07111F] text-[#07111F]"
+            }`}
+          >
+            <div className="flex items-start gap-3 text-xs sm:text-sm">
+              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <p>{checkoutBanner.message}</p>
+            </div>
+            {checkoutBanner.pendingOrderNumber && (
+              <Link
+                href={`/checkout/pending?orderNumber=${encodeURIComponent(checkoutBanner.pendingOrderNumber)}${
+                  checkoutBanner.pendingToken
+                    ? `&token=${encodeURIComponent(checkoutBanner.pendingToken)}`
+                    : ""
+                }`}
+                className="tgd-btn-secondary px-4 py-2 text-[11px] whitespace-nowrap text-center"
+              >
+                Check Payment Status
+              </Link>
+            )}
+          </div>
+        )}
+
+        <form
+          onChange={() => saveDraft(getValues(), notes)}
+          onSubmit={(e) => {
+            void handleSubmit(onSubmit)(e);
+          }}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8"
+        >
           {/* LEFT */}
           <div className="lg:col-span-7 space-y-6">
             <div className="rounded-none bg-white border border-[#E4EAF2] border-t-2 border-t-[#07111F] p-6 sm:p-8 space-y-5">
@@ -505,7 +887,11 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
                   <input
                     type="text"
                     value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
+                    onChange={(e) => {
+                      const nextNotes = e.target.value;
+                      setNotes(nextNotes);
+                      saveDraft(getValues(), nextNotes);
+                    }}
                     placeholder="Instructions for courier partner"
                     className="tgd-input w-full px-3.5 py-2.5 text-sm"
                   />
@@ -630,13 +1016,29 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
               </div>
 
               <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                  placeholder="Promo / Coupon code"
-                  className="tgd-input flex-1 px-3 py-2 text-xs uppercase font-semibold"
-                />
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="Promo / Coupon code"
+                    className="tgd-input w-full px-3 py-2 pr-8 text-xs uppercase font-semibold"
+                  />
+                  {(couponInput || couponCode) && (
+                    <button
+                      type="button"
+                      aria-label="Clear coupon"
+                      onClick={() => {
+                        setCouponInput("");
+                        setCouponCode("");
+                        refreshQuote("");
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7D8795] hover:text-[#07111F]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -702,14 +1104,16 @@ export default function CheckoutClient({ settings }: { settings: PublicSiteSetti
 
               <button
                 type="submit"
-                disabled={submitting || (!settings.razorpayEnabled && !settings.codEnabled)}
-                className="w-full tgd-btn-primary py-4 text-xs font-bold uppercase tracking-[0.18em] disabled:opacity-50"
+                disabled={
+                  submitting ||
+                  isReconcilingCart ||
+                  (paymentMethod === "RAZORPAY" && !settings.razorpayEnabled) ||
+                  (paymentMethod === "COD" && !settings.codEnabled)
+                }
+                className="w-full tgd-btn-primary py-4 text-xs font-bold uppercase tracking-[0.18em] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                {submitting
-                  ? "Processing..."
-                  : paymentMethod === "COD"
-                    ? "Place Order (Cash on Delivery)"
-                    : "Pay & Place Order"}
+                {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                <span>{submitLabel}</span>
               </button>
 
               <div className="space-y-2.5 text-[11px] text-[#7D8795] pt-2 border-t border-[#E4EAF2]">

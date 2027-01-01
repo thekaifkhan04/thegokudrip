@@ -183,7 +183,9 @@ export default async function AboutUsPage() {
               <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D8795] mb-1">
                 Official Website
               </span>
-              <span className="font-semibold text-[#07111F]">https://www.thegokudrip.com</span>
+              <span className="font-semibold text-[#07111F]">
+                {process.env.NEXT_PUBLIC_SITE_URL || "https://thegokudrip.com"}
+              </span>
             </div>
             {settings.legalBusinessName && (
               <div className="border border-[#E4EAF2] p-4">

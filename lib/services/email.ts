@@ -91,7 +91,7 @@ export async function sendOrderConfirmationEmail(order: {
   paymentMethod: string;
   items: { productName: string; size: string; quantity: number; totalPrice: number }[];
 }): Promise<void> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.thegokudrip.com";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://thegokudrip.com";
   const trackUrl = `${siteUrl.replace(/\/+$/, "")}/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`;
 
   const itemLines = order.items
@@ -127,7 +127,7 @@ export async function sendOrderShippedEmail(order: {
   courierName: string | null;
   trackingNumber: string | null;
 }): Promise<void> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.thegokudrip.com";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://thegokudrip.com";
   const trackUrl = `${siteUrl.replace(/\/+$/, "")}/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`;
 
   await sendTransactionalEmail({

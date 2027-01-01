@@ -5,7 +5,7 @@ import { SEED_CATEGORIES, SEED_COLLECTIONS, SEED_PRODUCTS } from "@/lib/services
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.thegokudrip.com";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://thegokudrip.com";
   const staticRoutes = [
     "",
     "/shop",

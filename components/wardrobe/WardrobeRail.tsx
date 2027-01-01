@@ -6,10 +6,11 @@ interface WardrobeRailProps {
   railUrl?: string | null;
 }
 
-export function WardrobeRail({ railUrl: _railUrl }: WardrobeRailProps) {
+export function WardrobeRail({ railUrl }: WardrobeRailProps) {
   return (
     <div
       aria-hidden="true"
+      data-rail-ready={railUrl ? "true" : "false"}
       className="pointer-events-none absolute left-0 right-0 top-[21px] sm:top-[25px] z-[15] flex items-center"
     >
       {/* Left Wall Mounting Bracket */}

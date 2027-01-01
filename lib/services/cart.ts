@@ -185,3 +185,55 @@ export async function reconcileCartItems(items: ReconcileInputItem[]): Promise<{
 
   return { items: reconciled, removedNames };
 }
+
+/**
+ * Removes purchased variant items from persisted user/guest MongoDB carts
+ * while preserving any unrelated items left in the bag.
+ */
+export async function clearPurchasedCartItems(params: {
+  userId?: string | null;
+  guestSessionId?: string | null;
+  variantIds: string[];
+}): Promise<void> {
+  const validVariantIds = Array.from(
+    new Set(params.variantIds.filter((id) => isValidObjectId(id))),
+  );
+  if (!validVariantIds.length) return;
+
+  const cartFilters: { userId?: string; sessionId?: string }[] = [];
+  if (params.userId && isValidObjectId(params.userId)) {
+    cartFilters.push({ userId: params.userId });
+  }
+  if (params.guestSessionId?.trim()) {
+    cartFilters.push({ sessionId: params.guestSessionId.trim() });
+  }
+  if (!cartFilters.length) return;
+
+  try {
+    const matchingCarts = await prisma.cart.findMany({
+      where: { OR: cartFilters },
+      select: { id: true },
+    });
+    if (!matchingCarts.length) return;
+
+    const cartIds = matchingCarts.map((c) => c.id);
+    await prisma.cartItem.deleteMany({
+      where: {
+        cartId: { in: cartIds },
+        variantId: { in: validVariantIds },
+      },
+    });
+
+    for (const cartId of cartIds) {
+      const remaining = await prisma.cartItem.count({ where: { cartId } });
+      if (remaining === 0) {
+        await prisma.cart.update({
+          where: { id: cartId },
+          data: { couponCode: null },
+        });
+      }
+    }
+  } catch {
+    // Non-blocking: cart cleanup failure must never fail payment confirmation
+  }
+}

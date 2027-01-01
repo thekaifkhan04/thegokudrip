@@ -2,9 +2,17 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma/client";
 import { razorpayProvider } from "@/lib/payments/razorpay";
-import { restoreOrderInventory } from "@/lib/services/inventory";
-import { sendOrderConfirmationEmail } from "@/lib/services/email";
+import {
+  markRazorpayPaymentAuthorized,
+  markRazorpayPaymentCaptured,
+  markRazorpayPaymentFailed,
+} from "@/lib/services/orders";
 import { apiError } from "@/lib/utils/api-response";
+
+function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  return "code" in err && err.code === "P2002";
+}
 
 export async function POST(request: Request) {
   if (!isDatabaseConfigured()) {
@@ -29,36 +37,51 @@ export async function POST(request: Request) {
 
   const eventType = String(payload.event || "unknown");
   const eventId =
-    headerEventId ||
+    headerEventId?.trim() ||
     crypto.createHash("sha256").update(rawBody).digest("hex");
 
-  // Duplicate webhook protection
+  // Idempotent duplicate webhook protection (handles both sequential and concurrent retries)
   const existingEvent = await prisma.webhookEvent.findUnique({ where: { eventId } });
   if (existingEvent) {
     return NextResponse.json({ ok: true, duplicate: true });
   }
 
-  await prisma.webhookEvent.create({
-    data: {
-      provider: "razorpay",
-      eventId,
-      eventType,
-      signatureValid: true,
-      payload: payload as object,
-      status: "RECEIVED",
-    },
-  });
+  try {
+    await prisma.webhookEvent.create({
+      data: {
+        provider: "razorpay",
+        eventId,
+        eventType,
+        signatureValid: true,
+        payload: payload as object,
+        status: "RECEIVED",
+      },
+    });
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+    throw err;
+  }
 
   try {
     const payloadObj = payload.payload as
       | Record<string, { entity?: Record<string, unknown> }>
       | undefined;
 
-    if (eventType === "payment.captured" || eventType === "payment.failed") {
+    if (
+      eventType === "payment.authorized" ||
+      eventType === "payment.captured" ||
+      eventType === "order.paid" ||
+      eventType === "payment.failed"
+    ) {
       const paymentEntity = payloadObj?.payment?.entity;
+      const orderEntity = payloadObj?.order?.entity;
       const providerOrderId = paymentEntity?.order_id
         ? String(paymentEntity.order_id)
-        : null;
+        : orderEntity?.id
+          ? String(orderEntity.id)
+          : null;
       const providerPaymentId = paymentEntity?.id ? String(paymentEntity.id) : null;
 
       if (providerOrderId) {
@@ -67,71 +90,54 @@ export async function POST(request: Request) {
           include: { order: { include: { items: true } } },
         });
 
-        if (payment) {
-          if (eventType === "payment.captured" && payment.status !== "CAPTURED") {
-            await prisma.$transaction(
-              async (tx) => {
-                const now = new Date();
-                await tx.payment.update({
-                  where: { id: payment.id },
-                  data: {
-                    status: "CAPTURED",
-                    providerPaymentId,
-                    rawPayload: payload as object,
-                  },
-                });
-                await tx.order.update({
-                  where: { id: payment.orderId },
-                  data: {
-                    paymentStatus: "CAPTURED",
-                    fulfillmentStatus: "CONFIRMED",
-                    reservedUntil: null,
-                    statusHistory: {
-                      push: {
-                        status: "CONFIRMED",
-                        note: `Confirmed via Razorpay webhook (${eventType}).`,
-                        updatedBy: "razorpay-webhook",
-                        createdAt: now,
-                      },
-                    },
-                  },
-                });
-              },
-              { maxWait: 10000, timeout: 20000 },
-            );
+        if (payment && payment.order) {
+          const expectedPaise = Math.round(payment.amount * 100);
+          const entityCurrency = String(
+            paymentEntity?.currency || orderEntity?.currency || "INR",
+          ).toUpperCase();
+          const entityAmountPaise = Number(
+            paymentEntity?.amount ?? orderEntity?.amount_paid ?? orderEntity?.amount ?? 0,
+          );
 
-            if (payment.order) {
-              await sendOrderConfirmationEmail({
-                orderNumber: payment.order.orderNumber,
-                guestName: payment.order.guestName,
-                guestEmail: payment.order.guestEmail,
-                totalAmount: payment.order.totalAmount,
-                paymentMethod: payment.order.paymentMethod,
-                items: payment.order.items,
+          if (eventType === "payment.authorized" && providerPaymentId) {
+            if (entityCurrency === "INR" && entityAmountPaise >= expectedPaise) {
+              await markRazorpayPaymentAuthorized({
+                orderId: payment.orderId,
+                providerOrderId,
+                providerPaymentId,
+                source: "razorpay-webhook",
+                rawPayload: { webhookEventType: eventType, webhookPayload: payload },
               });
             }
-          } else if (eventType === "payment.failed" && payment.status !== "CAPTURED") {
+          } else if (eventType === "payment.captured" || eventType === "order.paid") {
+            const paidOrderStatus = orderEntity?.status ? String(orderEntity.status) : null;
+            const amountOk = entityAmountPaise >= expectedPaise;
+            const currencyOk = entityCurrency === "INR";
+            const statusOk =
+              eventType === "payment.captured" || paidOrderStatus === "paid" || Boolean(providerPaymentId);
+
+            if (amountOk && currencyOk && statusOk) {
+              await markRazorpayPaymentCaptured({
+                orderId: payment.orderId,
+                providerOrderId,
+                providerPaymentId: providerPaymentId || payment.providerPaymentId || `order_paid_${providerOrderId}`,
+                source: "razorpay-webhook",
+                rawPayload: { webhookEventType: eventType, webhookPayload: payload },
+              });
+            }
+          } else if (eventType === "payment.failed") {
             const reason = paymentEntity?.error_description
               ? String(paymentEntity.error_description)
               : "Payment failed at gateway";
 
-            await prisma.payment.update({
-              where: { id: payment.id },
-              data: {
-                status: "FAILED",
-                providerPaymentId,
-                failureReason: reason,
-                rawPayload: payload as object,
-              },
-            });
-
-            await restoreOrderInventory({
+            await markRazorpayPaymentFailed({
               orderId: payment.orderId,
-              reason: "PAYMENT_FAILED_RESTORE",
-              nextPaymentStatus: "FAILED",
-              statusLabel: "PAYMENT_FAILED",
-              statusNote: `${reason} — reserved inventory released.`,
-              updatedBy: "razorpay-webhook",
+              providerOrderId,
+              providerPaymentId,
+              reason,
+              source: "razorpay-webhook",
+              restoreInventory: true,
+              rawPayload: { webhookEventType: eventType, webhookPayload: payload },
             });
           }
         }

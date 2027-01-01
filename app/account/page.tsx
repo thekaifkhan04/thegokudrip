@@ -159,12 +159,15 @@ export default function AccountPage() {
   useEffect(() => {
     let active = true;
     const host = window.location.hostname;
-    setIsLocalhost(host === "localhost" || host === "127.0.0.1");
     const params = new URLSearchParams(window.location.search);
     const err = params.get("error");
-    if (err) {
-      setOauthError(OAUTH_ERRORS[err] || "Unable to sign in with OAuth.");
-    }
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setIsLocalhost(host === "localhost" || host === "127.0.0.1");
+      if (err) {
+        setOauthError(OAUTH_ERRORS[err] || "Unable to sign in with OAuth.");
+      }
+    });
 
     Promise.all([
       fetch("/api/account/profile").then((res) => (res.ok ? res.json() : null)),
@@ -283,6 +286,7 @@ export default function AccountPage() {
 
                 <div className="space-y-3">
                   {providers.google && (
+                    // eslint-disable-next-line @next/next/no-html-link-for-pages -- OAuth init route performs an external 302 redirect and must bypass Next.js client routing
                     <a
                       href="/api/auth/oauth/google?scope=customer&next=/account"
                       className="w-full h-12 rounded-none bg-[#07111F] text-white hover:bg-[#07111F]/85 px-5 text-xs font-bold uppercase tracking-[0.14em] flex items-center justify-center gap-2.5 transition-colors"
@@ -291,6 +295,7 @@ export default function AccountPage() {
                     </a>
                   )}
                   {providers.github && (
+                    // eslint-disable-next-line @next/next/no-html-link-for-pages -- OAuth init route performs an external 302 redirect and must bypass Next.js client routing
                     <a
                       href="/api/auth/oauth/github?scope=customer&next=/account"
                       className="w-full h-12 rounded-none border border-[#E4EAF2] bg-white text-[#07111F] hover:border-[#07111F] px-5 text-xs font-bold uppercase tracking-[0.14em] flex items-center justify-center gap-2.5 transition-colors"

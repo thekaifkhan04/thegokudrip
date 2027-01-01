@@ -6,7 +6,7 @@ import { ProductDetailClient } from "@/components/products/ProductDetailClient";
 
 export const dynamic = "force-dynamic";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.thegokudrip.com";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://thegokudrip.com";
 
 export async function generateMetadata({
   params,
