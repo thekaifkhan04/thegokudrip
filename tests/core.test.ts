@@ -145,9 +145,25 @@ test("Razorpay signature and webhook HMAC verification", () => {
 
     // Vercel Production strict env validation: rejects test mode, missing webhook, or mismatched NEXT_PUBLIC_SITE_URL
     process.env.VERCEL_ENV = "production";
+    process.env.RAZORPAY_ENABLED = "RAZORPAY_ENABLED=true";
+    process.env.RAZORPAY_MODE = "RAZORPAY_MODE=live";
+    process.env.RAZORPAY_KEY_ID = "RAZORPAY_KEY_ID=rzp_live_unit123";
+    process.env.RAZORPAY_KEY_SECRET = "RAZORPAY_KEY_SECRET=secret123";
+    process.env.RAZORPAY_WEBHOOK_SECRET = "RAZORPAY_WEBHOOK_SECRET=whsec123";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://thegokudrip.com";
+    assert.equal(provider.isEnabled(), false);
+    const prefixIssues = provider.getHealthDiagnosticsSync().issues;
+    assert.ok(prefixIssues.some((m) => m.includes("'RAZORPAY_ENABLED='")));
+    assert.ok(prefixIssues.some((m) => m.includes("'RAZORPAY_MODE='")));
+    assert.ok(prefixIssues.some((m) => m.includes("'RAZORPAY_KEY_ID='")));
+    assert.ok(prefixIssues.some((m) => m.includes("'RAZORPAY_KEY_SECRET='")));
+    assert.ok(prefixIssues.some((m) => m.includes("'RAZORPAY_WEBHOOK_SECRET='")));
+
+    process.env.RAZORPAY_ENABLED = "true";
     process.env.RAZORPAY_MODE = "test";
     process.env.RAZORPAY_KEY_ID = "rzp_test_unit123";
-    process.env.NEXT_PUBLIC_SITE_URL = "https://thegokudrip.com";
+    process.env.RAZORPAY_KEY_SECRET = "test_secret_key_for_unit";
+    process.env.RAZORPAY_WEBHOOK_SECRET = "webhook_secret_unit";
     assert.equal(provider.isEnabled(), false);
     assert.equal(provider.getMode(), "live");
     assert.ok(provider.getHealthDiagnosticsSync().issues.some((m) => m.includes("RAZORPAY_MODE=live")));
