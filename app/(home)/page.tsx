@@ -16,6 +16,9 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* Non-sticky top anchor ensures Next.js <Link href="/"> always scrolls cleanly to y = 0 */}
+      <div id="tgd-hero-top" className="h-0 w-full pointer-events-none" aria-hidden="true" />
+
       {!data.dbConnected && (
         <div className="bg-[#07111F] text-white/85 text-xs px-4 py-2 text-center border-b border-white/10">
           Preview Mode: Connect MongoDB Atlas (`DATABASE_URL`) and run `npm run db:seed` to manage live catalog &amp; orders.

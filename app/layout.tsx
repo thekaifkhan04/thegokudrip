@@ -3,11 +3,9 @@ import { Syncopate, Plus_Jakarta_Sans } from "next/font/google";
 import { preconnect } from "react-dom";
 import "./globals.css";
 import { StoreProvider } from "@/store/store-context";
-import { ConditionalNavbar } from "@/components/navigation/ConditionalNavbar";
-import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { RouteTransitionOverlay } from "@/components/navigation/RouteTransitionOverlay";
-import { getLayoutNavigation, getPublicSiteSettings } from "@/lib/services/storefront";
+import { getPublicSiteSettings } from "@/lib/services/storefront";
 import { themeConfigToCssVars } from "@/lib/theme";
 
 export const revalidate = 300;
@@ -69,10 +67,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   preconnect("https://res.cloudinary.com");
-  const [settings, { categories, collections }] = await Promise.all([
-    getPublicSiteSettings(),
-    getLayoutNavigation(),
-  ]);
+  const settings = await getPublicSiteSettings();
   const themeVars = themeConfigToCssVars(settings.themeConfig) as React.CSSProperties;
 
   return (
@@ -83,13 +78,7 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex flex-col font-body bg-[var(--theme-bg)] text-[var(--theme-text)] selection:bg-[var(--theme-primary)] selection:text-white">
         <StoreProvider>
-          <ConditionalNavbar
-            settings={settings}
-            categories={categories}
-            collections={collections}
-          />
-          <main className="flex-1">{children}</main>
-          <Footer settings={settings} categories={categories} />
+          {children}
           <CartDrawer settings={settings} />
           <RouteTransitionOverlay />
         </StoreProvider>
